@@ -10,7 +10,7 @@ import { copyToClipboard } from "@utils/clipboard";
 import { ModalRoot as ModalRootRaw, ModalSize } from "@utils/modal";
 import type { RenderModalProps, User } from "@vencord/discord-types";
 import {
-    ChannelStore, GuildMemberStore, IconUtils, openModal, SelectedChannelStore,
+    ChannelStore, GuildMemberStore, IconUtils, openModal, ReactDOM, SelectedChannelStore,
     Tooltip, useEffect, useRef, UserStore, UserUtils, useState, VoiceStateStore
 } from "@webpack/common";
 
@@ -366,6 +366,10 @@ function emitAnchoredCard(next: AnchoredCardState | null) {
 }
 
 export function toggleAnchoredAboutCard(userId: string, anchorEl: HTMLElement) {
+    if (cardListeners.size === 0) {
+        openAboutModal(userId);
+        return;
+    }
     if (currentAnchored?.userId === userId) {
         emitAnchoredCard(null);
         return;
@@ -481,7 +485,7 @@ export function AboutTileHoverPortal() {
         toast("Note saved", "success");
     };
 
-    return (
+    const portalNode = (
         <div
             ref={popRef}
             className="vc-hub-cp vc-cf-tile-popover"
@@ -582,6 +586,8 @@ export function AboutTileHoverPortal() {
             )}
         </div>
     );
+
+    return ReactDOM.createPortal(portalNode, document.body);
 }
 
 /** Attach/refresh the left-side 'Meet: N' + '(i)' badge inside a call card's .vc-cf-tile-left wrapper */
@@ -611,6 +617,8 @@ export function updateTileAboutDom(leftWrap: HTMLElement, userId: string) {
         infoEl.textContent = "i";
         infoEl.title = "Click to show info under Meet";
         infoEl.setAttribute("aria-label", "About user — click to toggle info under Meet");
+        infoEl.addEventListener("pointerdown", e => e.stopPropagation());
+        infoEl.addEventListener("mousedown", e => e.stopPropagation());
         infoEl.addEventListener("click", e => {
             stop(e);
             toggleAnchoredAboutCard(infoEl.dataset.uid!, row!);
