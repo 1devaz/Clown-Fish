@@ -683,17 +683,58 @@ export function KickButton({ user }: { user: User; }) {
 
 const TILE_SEL = "[data-selenium-video-tile]";
 
-function tileUserId(tile: HTMLElement): string | null {
-    const fromAttr = tile.getAttribute("data-selenium-video-tile")?.match(/\d{15,21}/)?.[0];
-    if (fromAttr) return fromAttr;
+interface TileInfo { id: string | null; isStream: boolean; }
+
+/**
+ * Resolve the user behind a video/participant tile AND detect whether it is a
+ * screenshare/Go Live stream tile (Discord ParticipantType: STREAM=0, HIDDEN_STREAM=1, USER=2, ACTIVITY=3).
+ */
+function inspectTile(tile: HTMLElement): TileInfo {
+    const attr = (tile.getAttribute("data-selenium-video-tile") ?? "").trim();
+    const attrStream = attr.includes(":") || /stream|screen|application/i.test(attr);
+    const attrMatch = attr.match(/\d{15,21}/)?.[0] ?? null;
+
+    let id: string | null = attrMatch;
+    let isStream = attrStream;
+
+    if (!isStream && tile.querySelector('[class*="liveBadge"], [class*="liveIndicator"], [class*="streamPreview"], [class*="watchStream"]')) {
+        isStream = true;
+    }
+
+    if (!isStream) {
+        for (const el of tile.querySelectorAll("div, span")) {
+            if (el.closest(".vc-cf-tile-left, .vc-quickkick-tile-btn")) continue;
+            if (el.childElementCount === 0 && el.textContent?.trim() === "LIVE") {
+                isStream = true;
+                break;
+            }
+        }
+    }
+
     const key = Object.keys(tile).find(k => k.startsWith("__reactFiber$"));
     let fiber = key ? (tile as any)[key] : null;
-    for (let i = 0; fiber && i < 15; i++, fiber = fiber.return) {
+    for (let i = 0; fiber && i < 18; i++, fiber = fiber.return) {
         const p = fiber.memoizedProps;
-        const id = p?.participantUserId ?? p?.participant?.user?.id ?? p?.userId ?? p?.user?.id;
-        if (typeof id === "string" && /^\d{15,21}$/.test(id)) return id;
+        if (!p) continue;
+        const part = p.participant;
+        if (part) {
+            // ParticipantType.USER === 2; STREAM(0), HIDDEN_STREAM(1), ACTIVITY(3) are streams/non-user cards
+            if (typeof part.type === "number" && part.type !== 2) isStream = true;
+            if (typeof part.type === "string" && part.type.toLowerCase() !== "user") isStream = true;
+            if (typeof part.id === "string" && (part.id.includes(":") || /stream|screen/i.test(part.id))) isStream = true;
+            if (part.stream || part.streamKey || part.streamId) isStream = true;
+        }
+        if (p.stream || p.streamKey || p.streamId || p.isStream) isStream = true;
+        if (typeof p.participantId === "string" && (p.participantId.includes(":") || /stream|screen/i.test(p.participantId))) isStream = true;
+
+        if (!id) {
+            const cand = p.participantUserId ?? part?.user?.id ?? p.userId ?? p.user?.id;
+            if (typeof cand === "string" && /^\d{15,21}$/.test(cand)) id = cand;
+        }
+        if (isStream && id) break;
     }
-    return null;
+
+    return { id, isStream };
 }
 
 const quickLabel = () => settings.store.action === "kick" ? "Kick" : "Reject";
@@ -705,11 +746,11 @@ export function decorateTiles() {
     const guildId = myChan ? ChannelStore.getChannel(myChan)?.guild_id : undefined;
 
     document.querySelectorAll<HTMLElement>(TILE_SEL).forEach(tile => {
-        const id = tileUserId(tile);
-        const isPeer = !!id && id !== me && !!inVc[id];
+        const { id, isStream } = inspectTile(tile);
+        const isPeer = !!id && !isStream && id !== me && !!inVc[id];
         if (isPeer) recordUserSighting(id, guildId);
 
-        // 1) Top-right ✕ Kick/Reject button
+        // 1) Top-right ✕ Kick/Reject button (user tiles only, never streams/screenshares)
         const oldBtn = tile.querySelector<HTMLElement>(":scope > .vc-quickkick-tile-btn");
         if (!isPeer || !settings.store.tileButton) {
             oldBtn?.remove();
@@ -742,9 +783,9 @@ export function decorateTiles() {
             }
         }
 
-        // 2) Left-side stack: AutoKick tag pill + Meet: N + (i) About info icon
+        // 2) Left-side stack: AutoKick tag pill + Meet: N + (i) + boxless About text (never on streams/screenshares)
         let leftWrap = tile.querySelector<HTMLElement>(":scope > .vc-cf-tile-left");
-        if (!id || id === me) {
+        if (!id || id === me || isStream) {
             leftWrap?.remove();
             return;
         }
