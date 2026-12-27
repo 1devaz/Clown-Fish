@@ -487,14 +487,16 @@ export default definePlugin({
     renderVcUserExtras(user: User) {
         if (!user?.id) return null;
         return (
-            <ErrorBoundary noop key="vc-clownfish-vc-extras">
-                <>
-                    {user.id !== UserStore.getCurrentUser()?.id && (
-                        <AboutCardBadges userId={user.id} compact showInfo={false} />
-                    )}
+            <>
+                {user.id !== UserStore.getCurrentUser()?.id && (
+                    <ErrorBoundary noop key="vc-clownfish-vc-meet">
+                        <AboutCardBadges userId={user.id} compact showInfo={false} showMeetLabel={false} />
+                    </ErrorBoundary>
+                )}
+                <ErrorBoundary noop key="vc-clownfish-vc-tag">
                     <AutoKickBadge userId={user.id} compact prefix />
-                </>
-            </ErrorBoundary>
+                </ErrorBoundary>
+            </>
         );
     },
 

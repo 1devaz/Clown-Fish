@@ -500,7 +500,7 @@ export function toggleNoteEditor(userId: string, anchorEl: HTMLElement) {
     emitNoteEditor({ userId, left, top });
 }
 
-export function AboutCardBadges({ userId, compact, showInfo = true }: { userId: string; compact?: boolean; showInfo?: boolean; }) {
+export function AboutCardBadges({ userId, compact, showInfo = true, showMeetLabel = true }: { userId: string; compact?: boolean; showInfo?: boolean; showMeetLabel?: boolean; }) {
     useAboutLive();
     const { showMeetOnCard, showAboutInfoOnCard } = settings.use(["showMeetOnCard", "showAboutInfoOnCard"]);
     const rowRef = useRef<HTMLSpanElement>(null);
@@ -516,7 +516,11 @@ export function AboutCardBadges({ userId, compact, showInfo = true }: { userId: 
                     {props => (
                         <span
                             {...props}
-                            className={"vc-cf-meet-pill" + (meet > 0 ? " vc-cf-meet-pos" : "")}
+                            className={
+                                "vc-cf-meet-pill" +
+                                (meet > 0 ? " vc-cf-meet-pos" : "") +
+                                (!showMeetLabel ? " vc-cf-meet-num" : "")
+                            }
                             style={{ cursor: "pointer" }}
                             role="button"
                             onMouseDown={e => e.stopPropagation()}
@@ -526,7 +530,7 @@ export function AboutCardBadges({ userId, compact, showInfo = true }: { userId: 
                                 openAboutModal(userId);
                             }}
                         >
-                            Meet: {meet}
+                            {showMeetLabel ? `Meet: ${meet}` : String(meet)}
                         </span>
                     )}
                 </Tooltip>

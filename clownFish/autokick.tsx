@@ -52,6 +52,12 @@ export function getManualTag(userId: string): Tag | undefined {
     return settings.store.tags?.[userId];
 }
 
+const tagListeners = new Set<() => void>();
+const notifyTagChange = () => {
+    tagListeners.forEach(fn => fn());
+    triggerTileRefresh();
+};
+
 export function setTag(userId: string, label: string, note?: string, color?: string) {
     const tag: Tag = {
         label: label.slice(0, MAX_LABEL),
@@ -60,13 +66,13 @@ export function setTag(userId: string, label: string, note?: string, color?: str
         color: color && color !== DEFAULT_COLOR ? color : undefined
     };
     settings.store.tags = { ...plain(settings.store.tags), [userId]: tag };
-    triggerTileRefresh();
+    notifyTagChange();
 }
 
 export function removeTag(userId: string) {
     const { [userId]: _, ...rest } = plain(settings.store.tags);
     settings.store.tags = rest;
-    triggerTileRefresh();
+    notifyTagChange();
 }
 
 export function getAutoKickCount(): number {
@@ -130,7 +136,10 @@ async function pumpNotes() {
             const [userId, waiters] = noteWaiters.entries().next().value!;
             try {
                 const { body } = await RestAPI.get({ url: `/users/@me/notes/${userId}` });
-                if (body?.note) fetchedNotes.set(userId, body.note);
+                if (body?.note) {
+                    fetchedNotes.set(userId, body.note);
+                    notifyTagChange();
+                }
                 noteChecked.add(userId);
             } catch (e: any) {
                 if (e?.status === 404) noteChecked.add(userId);
@@ -153,13 +162,18 @@ export function stopAutoKick() {
 export function migrateLegacyTags() {
     try {
         const legacy = (Vencord.Settings.plugins as any)?.VcTagger;
-        if (legacy?.tags && !Object.keys(settings.store.tags ?? {}).length && Object.keys(legacy.tags).length) {
-            settings.store.tags = plain(legacy.tags);
-            if (typeof legacy.defaultLabel === "string") settings.store.defaultLabel = legacy.defaultLabel;
-            if (typeof legacy.noteKeywords === "string") settings.store.noteKeywords = legacy.noteKeywords;
-            if (typeof legacy.notifyOnJoin === "boolean") settings.store.notifyOnJoin = legacy.notifyOnJoin;
-            if (typeof legacy.showInMemberList === "boolean") settings.store.showInMemberList = legacy.showInMemberList;
-            if (typeof legacy.showInChat === "boolean") settings.store.showInChat = legacy.showInChat;
+        if (legacy?.tags && Object.keys(legacy.tags).length) {
+            const cur = plain(settings.store.tags ?? {}) as Record<string, Tag>;
+            let added = false;
+            for (const [uid, t] of Object.entries<any>(legacy.tags)) {
+                if (!cur[uid] && t?.label) {
+                    cur[uid] = plain(t);
+                    added = true;
+                }
+            }
+            if (added) settings.store.tags = cur;
+            if (!settings.store.noteKeywords && typeof legacy.noteKeywords === "string") settings.store.noteKeywords = legacy.noteKeywords;
+            if (!settings.store.defaultLabel && typeof legacy.defaultLabel === "string") settings.store.defaultLabel = legacy.defaultLabel;
         }
     } catch { /* ignore */ }
 }
@@ -167,8 +181,14 @@ export function migrateLegacyTags() {
 function useTag(userId: string, fetchNote: boolean) {
     const { tags } = settings.use(["tags", "noteKeywords"]);
     const [, force] = useState(0);
-    const manual = tags[userId];
+    const manual = tags?.[userId] ?? settings.store.tags?.[userId];
     const hasManual = !!manual;
+
+    useEffect(() => {
+        const fn = () => force(x => x + 1);
+        tagListeners.add(fn);
+        return () => void tagListeners.delete(fn);
+    }, []);
 
     useEffect(() => {
         if (hasManual || !fetchNote || noteKnown(userId)) return;
@@ -495,6 +515,9 @@ export async function onAutoKickVoiceUpdate(voiceStates: { userId: string; chann
 }
 
 export function updateTileAutoKickDom(leftWrap: HTMLElement, userId: string) {
+    if (!getManualTag(userId) && !noteKnown(userId)) {
+        void ensureNoteLoaded(userId);
+    }
     const tag = getTag(userId);
     let badge = leftWrap.querySelector<HTMLElement>(":scope > .vc-vctagger-tile");
     if (!tag) { badge?.remove(); return; }
@@ -503,6 +526,7 @@ export function updateTileAutoKickDom(leftWrap: HTMLElement, userId: string) {
         badge.className = "vc-vctagger-badge vc-vctagger-tile";
         badge.setAttribute("role", "button");
         const el = badge;
+        el.addEventListener("pointerdown", e => e.stopPropagation());
         el.addEventListener("mousedown", e => e.stopPropagation());
         el.addEventListener("dblclick", e => { e.preventDefault(); e.stopPropagation(); });
         el.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); openTagModal(el.dataset.uid); });
