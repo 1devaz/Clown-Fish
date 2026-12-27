@@ -711,27 +711,30 @@ function inspectTile(tile: HTMLElement): TileInfo {
         }
     }
 
+    // Walk up only to the nearest fiber that owns this tile's `participant` prop (max 10 levels)
     const key = Object.keys(tile).find(k => k.startsWith("__reactFiber$"));
     let fiber = key ? (tile as any)[key] : null;
-    for (let i = 0; fiber && i < 18; i++, fiber = fiber.return) {
+    for (let i = 0; fiber && i < 10; i++, fiber = fiber.return) {
         const p = fiber.memoizedProps;
         if (!p) continue;
         const part = p.participant;
         if (part) {
-            // ParticipantType.USER === 2; STREAM(0), HIDDEN_STREAM(1), ACTIVITY(3) are streams/non-user cards
-            if (typeof part.type === "number" && part.type !== 2) isStream = true;
-            if (typeof part.type === "string" && part.type.toLowerCase() !== "user") isStream = true;
+            // StreamParticipant has a `.stream` object (`{ ownerId, streamType, ... }`) and/or `guild:`/`call:` in `part.id`.
+            // UserParticipant has pure-digit `part.id === user.id` and NO `.stream` object.
+            if (part.stream) isStream = true;
             if (typeof part.id === "string" && (part.id.includes(":") || /stream|screen/i.test(part.id))) isStream = true;
-            if (part.stream || part.streamKey || part.streamId) isStream = true;
-        }
-        if (p.stream || p.streamKey || p.streamId || p.isStream) isStream = true;
-        if (typeof p.participantId === "string" && (p.participantId.includes(":") || /stream|screen/i.test(p.participantId))) isStream = true;
+            if (typeof part.type === "string" && /stream|screen|activity/i.test(part.type)) isStream = true;
 
+            if (!id) {
+                const cand = part.user?.id;
+                if (typeof cand === "string" && /^\d{15,21}$/.test(cand)) id = cand;
+            }
+            break;
+        }
         if (!id) {
-            const cand = p.participantUserId ?? part?.user?.id ?? p.userId ?? p.user?.id;
+            const cand = p.participantUserId ?? p.userId ?? p.user?.id;
             if (typeof cand === "string" && /^\d{15,21}$/.test(cand)) id = cand;
         }
-        if (isStream && id) break;
     }
 
     return { id, isStream };
