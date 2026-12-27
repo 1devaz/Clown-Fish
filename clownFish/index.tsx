@@ -450,10 +450,12 @@ export default definePlugin({
             }
         },
         {
+            // Non-colliding prepend into the header trailing children array so ClownFish, ChatTranscript,
+            // NotificationBlocker, and VencordToolbox can all appear side-by-side in Discord's top bar.
             find: '?"BACK_FORWARD_NAVIGATION":',
             replacement: {
-                match: /(trailing:.{0,50}?)\i\.Fragment,(?=\{children:\[)/,
-                replace: "$1$self.ClownfishTrailing,"
+                match: /(trailing:.{0,140}?\{children:\[)/,
+                replace: "$1$self.renderClownfishHeaderBtn(),"
             }
         }
     ],
@@ -506,15 +508,14 @@ export default definePlugin({
         return <AutoKickBadge userId={message.author.id} compact />;
     },
 
-    ClownfishTrailing({ children }: React.PropsWithChildren) {
+    renderClownfishHeaderBtn() {
         return (
-            <>
-                {children}
-                <ErrorBoundary key="vc-clownfish-bar" noop>
+            <ErrorBoundary key="vc-clownfish-bar" noop>
+                <>
                     <ClownfishToolbarButton />
                     <AboutTileHoverPortal />
-                </ErrorBoundary>
-            </>
+                </>
+            </ErrorBoundary>
         );
     },
 

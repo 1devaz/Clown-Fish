@@ -10,11 +10,14 @@ import ErrorBoundary from "@components/ErrorBoundary";
 import { insertTextIntoChatInputBox, openUserProfile, sendMessage } from "@utils/discord";
 import { IconProps } from "@utils/types";
 import type { RenderModalProps, User } from "@vencord/discord-types";
+import { findStoreLazy } from "@webpack";
 import {
     ChannelStore, ContextMenuApi, GuildStore, Menu, MessageActions, openModal,
     PermissionsBits, PermissionStore, Popout, RestAPI, SelectedChannelStore,
     Tooltip, useEffect, UserStore, useRef, useState, useStateFromStores, VoiceStateStore
 } from "@webpack/common";
+
+const ApplicationStreamingStore = findStoreLazy("ApplicationStreamingStore");
 
 import { AboutCardBadges, recordUserSighting, seenText, startTogether, stopAllTogether, stopTogether, updateTileAboutDom } from "./about";
 import { getTag, getTagAsync, setTag, updateTileAutoKickDom } from "./autokick";
@@ -685,11 +688,20 @@ const TILE_SEL = "[data-selenium-video-tile]";
 
 interface TileInfo { id: string | null; isStream: boolean; }
 
+function isUserCurrentlyStreaming(userId: string, guildId?: string | null): boolean {
+    try {
+        if (ApplicationStreamingStore?.getActiveStreamForUser?.(userId, guildId ?? undefined)) return true;
+        const all = ApplicationStreamingStore?.getAllActiveStreams?.();
+        if (Array.isArray(all) && all.some((s: any) => s?.ownerId === userId)) return true;
+    } catch { /* store shape */ }
+    return false;
+}
+
 /**
  * Resolve the user behind a video/participant tile AND detect whether it is a
- * screenshare/Go Live stream tile (Discord ParticipantType: STREAM=0, HIDDEN_STREAM=1, USER=2, ACTIVITY=3).
+ * screenshare/Go Live stream tile (both focused viewer stage & LIVE preview card).
  */
-function inspectTile(tile: HTMLElement): TileInfo {
+function inspectTile(tile: HTMLElement, guildId?: string | null): TileInfo {
     const attr = (tile.getAttribute("data-selenium-video-tile") ?? "").trim();
     const attrStream = attr.includes(":") || /stream|screen|application/i.test(attr);
     const attrMatch = attr.match(/\d{15,21}/)?.[0] ?? null;
@@ -697,14 +709,21 @@ function inspectTile(tile: HTMLElement): TileInfo {
     let id: string | null = attrMatch;
     let isStream = attrStream;
 
-    if (!isStream && tile.querySelector('[class*="liveBadge"], [class*="liveIndicator"], [class*="streamPreview"], [class*="watchStream"]')) {
+    // Discord's own user avatar inside a voice tile (must exclude our plugin's .vc-cf-tile-pfp!)
+    const hasUserAvatarImg = Boolean(
+        tile.querySelector('img[src*="/avatars/"]:not(.vc-cf-tile-pfp), img[src*="/embed/avatars/"]:not(.vc-cf-tile-pfp), img[src*="/guilds/"][src*="/avatars/"]:not(.vc-cf-tile-pfp)')
+    );
+    const hasVideo = Boolean(tile.querySelector("video"));
+
+    if (!isStream && tile.querySelector('[class*="liveBadge"], [class*="liveIndicator"], [class*="streamPreview"], [class*="watchStream"], [class*="qualityIndicator"]')) {
         isStream = true;
     }
 
+    // Case-insensitive check because Discord often renders "Live" with CSS text-transform: uppercase
     if (!isStream) {
         for (const el of tile.querySelectorAll("div, span")) {
             if (el.closest(".vc-cf-tile-left, .vc-quickkick-tile-btn")) continue;
-            if (el.childElementCount === 0 && el.textContent?.trim() === "LIVE") {
+            if (el.childElementCount === 0 && el.textContent?.trim().toUpperCase() === "LIVE") {
                 isStream = true;
                 break;
             }
@@ -719,12 +738,9 @@ function inspectTile(tile: HTMLElement): TileInfo {
         if (!p) continue;
         const part = p.participant;
         if (part) {
-            // StreamParticipant has a `.stream` object (`{ ownerId, streamType, ... }`) and/or `guild:`/`call:` in `part.id`.
-            // UserParticipant has pure-digit `part.id === user.id` and NO `.stream` object.
             if (part.stream) isStream = true;
             if (typeof part.id === "string" && (part.id.includes(":") || /stream|screen/i.test(part.id))) isStream = true;
             if (typeof part.type === "string" && /stream|screen|activity/i.test(part.type)) isStream = true;
-
             if (!id) {
                 const cand = part.user?.id;
                 if (typeof cand === "string" && /^\d{15,21}$/.test(cand)) id = cand;
@@ -735,6 +751,17 @@ function inspectTile(tile: HTMLElement): TileInfo {
             const cand = p.participantUserId ?? p.userId ?? p.user?.id;
             if (typeof cand === "string" && /^\d{15,21}$/.test(cand)) id = cand;
         }
+    }
+
+    // Focused screenshare/stream stage: renders <video> with NO Discord avatar <img> for a user who is actively streaming.
+    // Normal voice user avatar tiles ALWAYS have hasUserAvatarImg === true and hasVideo === false.
+    if (!isStream && hasVideo && !hasUserAvatarImg && id && isUserCurrentlyStreaming(id, guildId)) {
+        isStream = true;
+    }
+
+    // Also detect stream preview card with a stream-preview image and NO Discord user avatar image
+    if (!isStream && !hasUserAvatarImg && tile.querySelector('img[src*="stream-previews"], img[src*="preview"]')) {
+        isStream = true;
     }
 
     return { id, isStream };
@@ -749,7 +776,7 @@ export function decorateTiles() {
     const guildId = myChan ? ChannelStore.getChannel(myChan)?.guild_id : undefined;
 
     document.querySelectorAll<HTMLElement>(TILE_SEL).forEach(tile => {
-        const { id, isStream } = inspectTile(tile);
+        const { id, isStream } = inspectTile(tile, guildId);
         const isPeer = !!id && !isStream && id !== me && !!inVc[id];
         if (isPeer) recordUserSighting(id, guildId);
 

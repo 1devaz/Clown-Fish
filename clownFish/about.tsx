@@ -353,6 +353,64 @@ export function stopAllTogether() {
 
 // ---------- Shared Info / Tooltip Body ----------
 
+// ---------- Full-Size PFP Lightbox Modal ----------
+
+function hiResAvatarUrl(url: string): string {
+    if (!url || url.startsWith("data:")) return url;
+    return /([?&]size=)\d+/.test(url)
+        ? url.replace(/([?&]size=)\d+/, "$11024")
+        : `${url}${url.includes("?") ? "&" : "?"}size=1024`;
+}
+
+function PfpLightboxModal({ modalProps, url, fallbackUrl, caption }: { modalProps: RenderModalProps; url: string; fallbackUrl?: string; caption?: string; }) {
+    const hiRes = hiResAvatarUrl(url);
+    const [src, setSrc] = useState(hiRes);
+
+    return (
+        <ModalRoot {...modalProps} size={ModalSize.DYNAMIC} className="vc-fm-modal-root">
+            <div className="vc-cf-lightbox" onClick={modalProps.onClose}>
+                <div className="vc-cf-lightbox-inner" onClick={e => e.stopPropagation()}>
+                    <img
+                        className="vc-cf-lightbox-img"
+                        src={src}
+                        alt=""
+                        onError={() => {
+                            if (fallbackUrl && src !== fallbackUrl) setSrc(fallbackUrl);
+                            else if (url && src !== url) setSrc(url);
+                        }}
+                    />
+                    <div className="vc-cf-lightbox-bar">
+                        <span className="vc-cf-lightbox-cap">{caption ?? "Profile picture"}</span>
+                        <div style={{ display: "flex", gap: 6 }}>
+                            {!src.startsWith("data:") && (
+                                <button
+                                    type="button"
+                                    className="vc-cf-popover-mini"
+                                    onClick={() => { copyToClipboard(src); toast("Image URL copied", "success"); }}
+                                >
+                                    Copy URL
+                                </button>
+                            )}
+                            <button type="button" className="vc-cf-primary-btn" style={{ padding: "3px 10px", fontSize: 11 }} onClick={modalProps.onClose}>
+                                Close
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </ModalRoot>
+    );
+}
+
+export function openPfpLightbox(url: string, fallbackUrl?: string, caption?: string) {
+    if (!url && !fallbackUrl) return;
+    openModal(p => (
+        <ErrorBoundary>
+            <PfpLightboxModal modalProps={p} url={url || fallbackUrl!} fallbackUrl={fallbackUrl} caption={caption} />
+        </ErrorBoundary>
+    ));
+}
+
 function PreviousAvatarThumb({ snap }: { snap: AvatarSnapshot; }) {
     const [src, setSrc] = useState(snap.dataUrl || snap.url);
     const [broken, setBroken] = useState(false);
@@ -362,7 +420,11 @@ function PreviousAvatarThumb({ snap }: { snap: AvatarSnapshot; }) {
             className="vc-cf-pfp-thumb"
             src={src}
             alt=""
-            title={`Seen ${ago(snap.firstSeen)}`}
+            title={`Seen ${ago(snap.firstSeen)} · click to view full size`}
+            onClick={e => {
+                e.stopPropagation();
+                openPfpLightbox(snap.url, snap.dataUrl, `PFP · seen ${ago(snap.firstSeen)}`);
+            }}
             onError={() => {
                 if (snap.dataUrl && src !== snap.dataUrl) setSrc(snap.dataUrl);
                 else setBroken(true);
@@ -732,7 +794,7 @@ export function updateTileAboutDom(leftWrap: HTMLElement, userId: string, guildI
             img.className = "vc-cf-tile-pfp";
             img.src = a.dataUrl || a.url;
             img.alt = "";
-            img.title = avatars.length > 1 ? `Previous PFP · seen ${ago(a.firstSeen)}` : `Current PFP (previous PFPs appear here when changed)`;
+            img.title = avatars.length > 1 ? `Previous PFP · seen ${ago(a.firstSeen)} (click to enlarge)` : `Current PFP (click to enlarge)`;
             img.addEventListener("error", () => {
                 if (a.dataUrl && img.src !== a.dataUrl) img.src = a.dataUrl;
                 else img.remove();
@@ -740,7 +802,7 @@ export function updateTileAboutDom(leftWrap: HTMLElement, userId: string, guildI
             img.addEventListener("click", e => {
                 e.preventDefault();
                 e.stopPropagation();
-                openAboutModal(userId);
+                openPfpLightbox(a.url, a.dataUrl, avatars.length > 1 ? `Previous PFP · ${curName}` : `Current PFP · ${curName}`);
             });
             pfpRow.appendChild(img);
         }
@@ -756,6 +818,12 @@ export function updateTileAboutDom(leftWrap: HTMLElement, userId: string, guildI
         img.className = "vc-cf-tile-pfp";
         img.src = fallbackUrl;
         img.alt = "";
+        img.title = "Click to enlarge PFP";
+        img.addEventListener("click", e => {
+            e.preventDefault();
+            e.stopPropagation();
+            openPfpLightbox(fallbackUrl, undefined, `PFP · ${curName}`);
+        });
         pfpRow.appendChild(img);
     }
     cardBox.appendChild(pfpRow);
@@ -801,7 +869,13 @@ function AboutUserModal({ modalProps, userId }: { modalProps: RenderModalProps; 
 
                 <div className="vc-cf-about-body">
                     <div className="vc-cf-about-userhead">
-                        <img className="vc-cf-about-ava" src={userAvatarUrl(userId, 128)} alt="" />
+                        <img
+                            className="vc-cf-about-ava"
+                            src={userAvatarUrl(userId, 128)}
+                            alt=""
+                            title="Click to view full-size PFP"
+                            onClick={() => openPfpLightbox(userAvatarUrl(userId, 1024), storeData[userId]?.avatars?.[0]?.dataUrl, `PFP · ${curName}`)}
+                        />
                         <div className="vc-cf-about-idcol">
                             <div className="vc-cf-about-name">{curName}</div>
                             <div className="vc-cf-about-uname">
@@ -814,58 +888,59 @@ function AboutUserModal({ modalProps, userId }: { modalProps: RenderModalProps; 
                     </div>
 
                     <div className="vc-cf-about-field">
-                        <div className="vc-cf-about-flabel">Note (shown on user card ⓘ icon)</div>
+                        <div className="vc-cf-about-flabel">Note</div>
                         <textarea
                             className="vc-cf-about-textarea"
                             value={note}
                             onChange={e => setNote(e.currentTarget.value)}
                             placeholder="Write private notes about this user…"
-                            rows={3}
+                            rows={2}
                             autoFocus
                         />
                     </div>
 
                     <div className="vc-cf-about-grid">
-                        <div className="vc-cf-about-kv">
-                            <span className="vc-cf-about-k">Meet</span>
-                            <span className="vc-cf-about-v">
-                                {meet} time{meet === 1 ? "" : "s"}
-                                {p?.lastMet ? ` · last ${ago(p.lastMet)} in ${p.lastChannel ?? "?"}` : ""}
-                            </span>
+                        <div className="vc-cf-about-2col">
+                            <div className="vc-cf-about-kv">
+                                <span className="vc-cf-about-k">Meet</span>
+                                <span className="vc-cf-about-v">
+                                    {meet}×{p?.lastMet ? ` · ${ago(p.lastMet)}` : ""}
+                                </span>
+                            </div>
+                            <div className="vc-cf-about-kv">
+                                <span className="vc-cf-about-k">User ID</span>
+                                <button
+                                    className="vc-cf-id-copy"
+                                    title="Click to copy User ID"
+                                    onClick={() => { copyToClipboard(userId); toast("User ID copied", "success"); }}
+                                >
+                                    <span>{userId}</span>
+                                    <span style={{ opacity: .65 }}>Copy</span>
+                                </button>
+                            </div>
                         </div>
                         <div className="vc-cf-about-kv">
                             <span className="vc-cf-about-k">Nickname</span>
                             <span className="vc-cf-about-v">
-                                {curName}{prevNames.length ? "" : " (no previous names recorded yet)"}
+                                {curName}{prevNames.length ? "" : " (no previous names yet)"}
                             </span>
                         </div>
                         {prevNames.length > 0 && (
                             <div className="vc-cf-about-kv">
                                 <span className="vc-cf-about-k">Previous names</span>
                                 <div className="vc-cf-prev-chips">
-                                    {prevNames.map(n => <span key={n} className="vc-cf-prev-chip">{n}</span>)}
+                                    {prevNames.slice(0, 6).map(n => <span key={n} className="vc-cf-prev-chip">{n}</span>)}
                                 </div>
                             </div>
                         )}
                         <div className="vc-cf-about-kv">
-                            <span className="vc-cf-about-k">User ID</span>
-                            <button
-                                className="vc-cf-id-copy"
-                                title="Click to copy User ID"
-                                onClick={() => { copyToClipboard(userId); toast("User ID copied", "success"); }}
-                            >
-                                <span>{userId}</span>
-                                <span style={{ opacity: .65 }}>Copy</span>
-                            </button>
-                        </div>
-                        <div className="vc-cf-about-kv">
-                            <span className="vc-cf-about-k">Previous PFPs</span>
+                            <span className="vc-cf-about-k">PFPs (click to enlarge)</span>
                             {avatars.length > 0 ? (
                                 <div className="vc-cf-pfp-strip">
                                     {avatars.map(a => <PreviousAvatarThumb key={a.hash} snap={a} />)}
                                 </div>
                             ) : (
-                                <span className="vc-cf-about-v">Will be recorded automatically when seen</span>
+                                <span className="vc-cf-about-v">Recorded automatically when seen</span>
                             )}
                         </div>
                     </div>
