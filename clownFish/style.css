@@ -2152,22 +2152,28 @@
     color: #ffffff;
 }
 
-/* Direct About details card rendered on left side under Meet: N */
+/* Card-less floating About text on left side under Meet: N
+   Uses paint-order: stroke fill + multi-layer dark outline so white text stays crisp on ANY card color */
 .vc-cf-tile-about-card {
     display: flex;
     flex-direction: column;
     gap: 2px;
     max-width: 245px;
-    padding: 5px 8px;
-    border: 1px solid rgb(255 255 255 / 14%);
-    border-radius: 8px;
-    background: rgb(10 10 12 / 78%);
-    backdrop-filter: blur(6px);
-    color: #e4e4e7;
-    font-size: 10.5px;
+    padding: 1px 0;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 500;
     line-height: 1.32;
-    box-shadow: 0 4px 12px rgb(0 0 0 / 42%);
     pointer-events: auto;
+    -webkit-text-stroke: 2.4px rgb(0 0 0 / 88%);
+    paint-order: stroke fill;
+    text-shadow:
+        0 1px 2px rgb(0 0 0 / 98%),
+        0 0 5px rgb(0 0 0 / 88%),
+        0 0 10px rgb(0 0 0 / 65%);
 }
 
 .vc-cf-tile-kv {
@@ -2178,13 +2184,14 @@
 
 .vc-cf-tile-k {
     flex-shrink: 0;
-    color: #a1a1aa;
+    color: #d4d4d8;
     font-weight: 700;
 }
 
 .vc-cf-tile-v {
     min-width: 0;
-    color: #f4f4f5;
+    color: #ffffff;
+    font-weight: 600;
     word-break: break-word;
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -2194,7 +2201,7 @@
 
 .vc-cf-tile-v-click {
     cursor: pointer;
-    text-decoration: underline dotted rgb(255 255 255 / 35%);
+    text-decoration: underline dotted rgb(255 255 255 / 55%);
 }
 
 .vc-cf-tile-v-click:hover {
@@ -2205,16 +2212,18 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 4px;
+    gap: 5px;
     margin-top: 2px;
 }
 
 .vc-cf-tile-pfp {
-    width: 18px;
-    height: 18px;
+    width: 20px;
+    height: 20px;
     border-radius: 50%;
     object-fit: cover;
-    border: 1px solid rgb(255 255 255 / 22%);
+    cursor: pointer;
+    border: 1.5px solid rgb(255 255 255 / 75%);
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 90%), 0 2px 6px rgb(0 0 0 / 75%);
 }
 
 .vc-cf-note-only-pop {

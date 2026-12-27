@@ -24,6 +24,7 @@ import { Modal, Text, toast } from "./ui";
 export interface AvatarSnapshot {
     hash: string;
     url: string;
+    dataUrl?: string;
     firstSeen: number;
     lastSeen: number;
 }
@@ -37,6 +38,8 @@ export interface AboutProfile {
     lastChannel?: string;
     currentName?: string;
     currentUsername?: string;
+    lastGlobalName?: string;
+    lastNick?: string;
     previousNames: string[];
     avatars: AvatarSnapshot[];
     updatedAt: number;
@@ -86,8 +89,8 @@ function defaultAvatarUrl(userId: string): string {
 export function userAvatarUrl(userId: string, size = 64): string {
     const u = UserStore.getUser(userId) as any;
     if (u?.getAvatarURL) return u.getAvatarURL(undefined, size, false);
-    const saved = storeData[userId]?.avatars?.[0]?.url;
-    return saved || defaultAvatarUrl(userId);
+    const saved = storeData[userId]?.avatars?.[0];
+    return saved?.dataUrl || saved?.url || defaultAvatarUrl(userId);
 }
 
 export function currentUserDisplayName(userId: string, guildId?: string | null): string {
@@ -199,6 +202,51 @@ export function setAboutNote(userId: string, note: string) {
 
 // ---------- Profile History Tracking (Nicknames & PFPs per immutable userId) ----------
 
+const cachingThumbs = new Set<string>();
+
+function cacheAvatarThumbnail(userId: string, hash: string, url: string) {
+    const key = `${userId}:${hash}`;
+    if (cachingThumbs.has(key)) return;
+    cachingThumbs.add(key);
+    try {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => {
+            try {
+                const canvas = document.createElement("canvas");
+                canvas.width = 48;
+                canvas.height = 48;
+                const ctx = canvas.getContext("2d");
+                if (!ctx) return;
+                ctx.drawImage(img, 0, 0, 48, 48);
+                const dataUrl = canvas.toDataURL("image/webp", 0.72);
+                const prof = storeData[userId];
+                const snap = prof?.avatars?.find(a => a.hash === hash);
+                if (snap && !snap.dataUrl && dataUrl.startsWith("data:image/")) {
+                    snap.dataUrl = dataUrl;
+                    dirty = true;
+                }
+            } catch { /* tainted canvas */ }
+        };
+        img.src = url;
+    } catch { /* ignore */ }
+}
+
+function recordAvatarHash(p: AboutProfile, userId: string, hash: string, url: string, now: number): boolean {
+    const idx = p.avatars.findIndex(a => a.hash === hash);
+    if (idx === 0) {
+        p.avatars[0].lastSeen = now;
+        if (!p.avatars[0].dataUrl) cacheAvatarThumbnail(userId, hash, url);
+        return false;
+    }
+    const existingDataUrl = idx > 0 ? p.avatars[idx].dataUrl : undefined;
+    const firstSeen = idx > 0 ? p.avatars[idx].firstSeen : now;
+    const filtered = p.avatars.filter(a => a.hash !== hash);
+    p.avatars = [{ hash, url, ...(existingDataUrl ? { dataUrl: existingDataUrl } : {}), firstSeen, lastSeen: now }, ...filtered].slice(0, MAX_AVATARS);
+    if (!existingDataUrl) cacheAvatarThumbnail(userId, hash, url);
+    return true;
+}
+
 export function recordUserSighting(userId?: string | null, guildId?: string | null) {
     if (!userId || !settings.store.trackProfileHistory) return;
     if (userId === UserStore.getCurrentUser()?.id) return;
@@ -206,58 +254,62 @@ export function recordUserSighting(userId?: string | null, guildId?: string | nu
     if (!u) return;
 
     const now = Date.now();
-    const nick = guildId ? (GuildMemberStore.getNick(guildId, userId) ?? undefined) : undefined;
-    const observedName = nick || u.globalName || u.username;
+    const guildMember = guildId ? (GuildMemberStore.getMember(guildId, userId) as any) : null;
+    const nick: string | undefined = guildMember?.nick ?? (guildId ? GuildMemberStore.getNick(guildId, userId) ?? undefined : undefined);
+    const globalName: string | undefined = u.globalName || undefined;
+    const username: string | undefined = u.username || undefined;
+    const observedName = nick || globalName || username;
     const existing = storeData[userId];
 
-    // Only materialize a record automatically if we already track this user OR when they have a meaningful event / existing entry;
-    // Actually recording active VC/chat peers stays very compact, and lets previousNames + previousPfps work seamlessly!
     const p = ensureProfile(userId);
     let changed = !existing;
 
-    // 1) Track current + previous names/nicknames
-    const candidates = [nick, u.globalName, u.username].filter((v): v is string => !!v && v.trim().length > 0);
-    if (p.currentName && observedName && p.currentName !== observedName) {
-        if (!p.previousNames.includes(p.currentName)) {
-            p.previousNames = [p.currentName, ...p.previousNames].slice(0, MAX_PREV_NAMES);
+    // 1) Track genuine name/nickname changes cleanly (without mixing globalName vs server nick vs username)
+    if (globalName) {
+        if (p.lastGlobalName && p.lastGlobalName !== globalName && !p.previousNames.includes(p.lastGlobalName)) {
+            p.previousNames = [p.lastGlobalName, ...p.previousNames].slice(0, MAX_PREV_NAMES);
             changed = true;
         }
+        if (p.lastGlobalName !== globalName) { p.lastGlobalName = globalName; changed = true; }
     }
-    for (const c of candidates) {
-        if (observedName && c !== observedName && !p.previousNames.includes(c)) {
-            // keep distinct historical aliases observed (global vs server nick vs username)
-            if (p.currentName && p.currentName !== c && !p.previousNames.includes(p.currentName)) {
-                p.previousNames = [c, ...p.previousNames].slice(0, MAX_PREV_NAMES);
-                changed = true;
-            }
+    if (nick) {
+        if (p.lastNick && p.lastNick !== nick && !p.previousNames.includes(p.lastNick)) {
+            p.previousNames = [p.lastNick, ...p.previousNames].slice(0, MAX_PREV_NAMES);
+            changed = true;
         }
+        if (p.lastNick !== nick) { p.lastNick = nick; changed = true; }
+    }
+    if (username) {
+        if (p.currentUsername && p.currentUsername !== username && !p.previousNames.includes(`@${p.currentUsername}`)) {
+            p.previousNames = [`@${p.currentUsername}`, ...p.previousNames].slice(0, MAX_PREV_NAMES);
+            changed = true;
+        }
+        if (p.currentUsername !== username) { p.currentUsername = username; changed = true; }
     }
     if (observedName && p.currentName !== observedName) {
         p.currentName = observedName;
         changed = true;
     }
-    if (u.username && p.currentUsername !== u.username) {
-        if (p.currentUsername && !p.previousNames.includes(`@${p.currentUsername}`)) {
-            p.previousNames = [`@${p.currentUsername}`, ...p.previousNames].slice(0, MAX_PREV_NAMES);
-        }
-        p.currentUsername = u.username;
+
+    // Remove any accidental duplicates matching current live names/username
+    const liveSet = new Set([nick, globalName, username, username ? `@${username}` : undefined].filter(Boolean));
+    const cleanedPrev = p.previousNames.filter(n => !liveSet.has(n));
+    if (cleanedPrev.length !== p.previousNames.length) {
+        p.previousNames = cleanedPrev;
         changed = true;
     }
 
-    // 2) Track avatar / PFP history
-    const hash: string | undefined = u.avatar || undefined;
-    if (hash) {
-        const idx = p.avatars.findIndex(a => a.hash === hash);
-        const url = IconUtils?.getUserAvatarURL?.(u, false, 128)
-            ?? `https://cdn.discordapp.com/avatars/${userId}/${hash}.webp?size=128`;
-        if (idx === 0) {
-            p.avatars[0].lastSeen = now;
-        } else {
-            const firstSeen = idx > 0 ? p.avatars[idx].firstSeen : now;
-            const filtered = p.avatars.filter(a => a.hash !== hash);
-            p.avatars = [{ hash, url, firstSeen, lastSeen: now }, ...filtered].slice(0, MAX_AVATARS);
-            changed = true;
-        }
+    // 2) Track BOTH global PFP and server-specific guild PFP (oldest -> newest order kept at top)
+    const globalHash: string | undefined = u.avatar || undefined;
+    if (globalHash) {
+        const globalUrl = IconUtils?.getUserAvatarURL?.(u, false, 128)
+            ?? `https://cdn.discordapp.com/avatars/${userId}/${globalHash}.webp?size=128`;
+        if (recordAvatarHash(p, userId, globalHash, globalUrl, now)) changed = true;
+    }
+    const guildHash: string | undefined = guildMember?.avatar || undefined;
+    if (guildId && guildHash && guildHash !== globalHash) {
+        const guildAvatarUrl = `https://cdn.discordapp.com/guilds/${guildId}/users/${userId}/avatars/${guildHash}.webp?size=128`;
+        if (recordAvatarHash(p, userId, `g:${guildHash}`, guildAvatarUrl, now)) changed = true;
     }
 
     if (changed) {
@@ -302,15 +354,19 @@ export function stopAllTogether() {
 // ---------- Shared Info / Tooltip Body ----------
 
 function PreviousAvatarThumb({ snap }: { snap: AvatarSnapshot; }) {
+    const [src, setSrc] = useState(snap.dataUrl || snap.url);
     const [broken, setBroken] = useState(false);
     if (broken) return null;
     return (
         <img
             className="vc-cf-pfp-thumb"
-            src={snap.url}
+            src={src}
             alt=""
             title={`Seen ${ago(snap.firstSeen)}`}
-            onError={() => setBroken(true)}
+            onError={() => {
+                if (snap.dataUrl && src !== snap.dataUrl) setSrc(snap.dataUrl);
+                else setBroken(true);
+            }}
         />
     );
 }
@@ -539,16 +595,17 @@ export function AboutTileHoverPortal() {
  * Directly display About details (Note, Nickname + previous names, User ID, Previous PFPs)
  * on the left side of each call card right under Meet: N, with (i) editing Notes only.
  */
-export function updateTileAboutDom(leftWrap: HTMLElement, userId: string) {
+export function updateTileAboutDom(leftWrap: HTMLElement, userId: string, guildId?: string | null) {
     const meet = getMeetCount(userId);
     const p = storeData[userId];
     const showMeet = !!settings.store.showMeetOnCard;
     const showInfo = !!settings.store.showAboutInfoOnCard;
 
     const u = UserStore.getUser(userId) as any;
-    const curName = currentUserDisplayName(userId);
-    const prevNames = (p?.previousNames ?? []).filter(n => n !== curName).slice(0, 3);
-    const prevAvatars = (p?.avatars ?? []).slice(0, 5);
+    const curName = currentUserDisplayName(userId, guildId);
+    const liveExclude = new Set([curName, u?.globalName, u?.username, u?.username ? `@${u.username}` : ""].filter(Boolean));
+    const prevNames = (p?.previousNames ?? []).filter(n => !liveExclude.has(n)).slice(0, 3);
+    const avatars = (p?.avatars ?? []).slice(0, 5);
     const noteText = p?.note ?? "";
 
     let row = leftWrap.querySelector<HTMLElement>(":scope > .vc-cf-tile-about-row");
@@ -610,13 +667,15 @@ export function updateTileAboutDom(leftWrap: HTMLElement, userId: string) {
         leftWrap.appendChild(cardBox);
     }
 
+    const fallbackUrl = userAvatarUrl(userId, 64);
     const sig = [
         userId,
         noteText,
         curName,
         u?.username ?? "",
         prevNames.join(","),
-        prevAvatars.map(a => a.hash).join(",")
+        avatars.map(a => `${a.hash}:${a.dataUrl ? 1 : 0}`).join(","),
+        fallbackUrl
     ].join("|");
 
     if (cardBox.dataset.sig === sig) return;
@@ -658,24 +717,48 @@ export function updateTileAboutDom(leftWrap: HTMLElement, userId: string) {
         toast("User ID copied", "success");
     }, "Click to copy User ID");
 
-    if (prevAvatars.length > 1) {
-        const pfpRow = document.createElement("div");
-        pfpRow.className = "vc-cf-tile-pfps";
-        const lbl = document.createElement("span");
-        lbl.className = "vc-cf-tile-k";
-        lbl.textContent = "PFPs:";
-        pfpRow.appendChild(lbl);
-        for (const a of prevAvatars.slice(1)) {
+    // Always render PFPs row: show previous avatars if > 1 saved, or current PFP + (watching) when 1st sighting
+    const pfpRow = document.createElement("div");
+    pfpRow.className = "vc-cf-tile-pfps";
+    const lbl = document.createElement("span");
+    lbl.className = "vc-cf-tile-k";
+    lbl.textContent = "PFPs:";
+    pfpRow.appendChild(lbl);
+
+    const thumbs = avatars.length > 1 ? avatars.slice(1) : avatars.slice(0, 1);
+    if (thumbs.length > 0) {
+        for (const a of thumbs) {
             const img = document.createElement("img");
             img.className = "vc-cf-tile-pfp";
-            img.src = a.url;
+            img.src = a.dataUrl || a.url;
             img.alt = "";
-            img.title = `Previous PFP · seen ${ago(a.firstSeen)}`;
-            img.addEventListener("error", () => img.remove());
+            img.title = avatars.length > 1 ? `Previous PFP · seen ${ago(a.firstSeen)}` : `Current PFP (previous PFPs appear here when changed)`;
+            img.addEventListener("error", () => {
+                if (a.dataUrl && img.src !== a.dataUrl) img.src = a.dataUrl;
+                else img.remove();
+            });
+            img.addEventListener("click", e => {
+                e.preventDefault();
+                e.stopPropagation();
+                openAboutModal(userId);
+            });
             pfpRow.appendChild(img);
         }
-        cardBox.appendChild(pfpRow);
+        if (avatars.length <= 1) {
+            const hint = document.createElement("span");
+            hint.className = "vc-cf-tile-v";
+            hint.style.opacity = "0.85";
+            hint.textContent = "(0 prev)";
+            pfpRow.appendChild(hint);
+        }
+    } else {
+        const img = document.createElement("img");
+        img.className = "vc-cf-tile-pfp";
+        img.src = fallbackUrl;
+        img.alt = "";
+        pfpRow.appendChild(img);
     }
+    cardBox.appendChild(pfpRow);
 }
 
 // ---------- User About Detail Modal & Note Editor ----------

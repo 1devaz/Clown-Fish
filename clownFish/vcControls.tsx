@@ -754,7 +754,7 @@ export function decorateTiles() {
             tile.appendChild(leftWrap);
         }
         updateTileAutoKickDom(leftWrap, id);
-        updateTileAboutDom(leftWrap, id);
+        updateTileAboutDom(leftWrap, id, guildId);
     });
 }
 
