@@ -11,7 +11,7 @@ import { ModalRoot as ModalRootRaw, ModalSize } from "@utils/modal";
 import type { RenderModalProps, User } from "@vencord/discord-types";
 import {
     ChannelStore, GuildMemberStore, IconUtils, openModal, SelectedChannelStore,
-    Tooltip, useEffect, UserStore, UserUtils, useState, VoiceStateStore
+    Tooltip, useEffect, useRef, UserStore, UserUtils, useState, VoiceStateStore
 } from "@webpack/common";
 
 const ModalRoot = ModalRootRaw as any;
@@ -354,18 +354,40 @@ function AboutTooltipBody({ userId }: { userId: string; }) {
     );
 }
 
-// ---------- Inline Left-Side Card Badges (Meet: N + (i) icon) ----------
+// ---------- Inline Left-Side Card Badges (Meet: N + (i) icon) & Anchored Click Card Under Meet ----------
+
+interface AnchoredCardState { userId: string; left: number; top: number; }
+let currentAnchored: AnchoredCardState | null = null;
+const cardListeners = new Set<(st: AnchoredCardState | null) => void>();
+
+function emitAnchoredCard(next: AnchoredCardState | null) {
+    currentAnchored = next;
+    cardListeners.forEach(fn => fn(next));
+}
+
+export function toggleAnchoredAboutCard(userId: string, anchorEl: HTMLElement) {
+    if (currentAnchored?.userId === userId) {
+        emitAnchoredCard(null);
+        return;
+    }
+    recordUserSighting(userId);
+    const rect = anchorEl.getBoundingClientRect();
+    const left = Math.min(window.innerWidth - 316, Math.max(8, rect.left));
+    const top = Math.min(window.innerHeight - 250, Math.max(8, rect.bottom + 6));
+    emitAnchoredCard({ userId, left, top });
+}
 
 export function AboutCardBadges({ userId, compact, showInfo = true }: { userId: string; compact?: boolean; showInfo?: boolean; }) {
     useAboutLive();
     const { showMeetOnCard, showAboutInfoOnCard } = settings.use(["showMeetOnCard", "showAboutInfoOnCard"]);
+    const rowRef = useRef<HTMLSpanElement>(null);
     if (!showMeetOnCard && !(showInfo && showAboutInfoOnCard)) return null;
 
     const meet = getMeetCount(userId);
     const hasNote = !!storeData[userId]?.note;
 
     return (
-        <span className={"vc-cf-inline-about" + (compact ? " vc-cf-inline-compact" : "")} onClick={e => e.stopPropagation()}>
+        <span ref={rowRef} className={"vc-cf-inline-about" + (compact ? " vc-cf-inline-compact" : "")} onClick={e => e.stopPropagation()}>
             {showMeetOnCard && (
                 <Tooltip text={<AboutTooltipBody userId={userId} />}>
                     {props => (
@@ -387,78 +409,175 @@ export function AboutCardBadges({ userId, compact, showInfo = true }: { userId: 
                 </Tooltip>
             )}
             {showInfo && showAboutInfoOnCard && (
-                <Tooltip text={<AboutTooltipBody userId={userId} />}>
-                    {props => (
-                        <button
-                            {...props}
-                            type="button"
-                            className={"vc-cf-info-btn" + (hasNote ? " vc-cf-info-noted" : "")}
-                            aria-label="About user (Note, Meet, Nicknames, User ID)"
-                            onMouseDown={e => e.stopPropagation()}
-                            onClick={e => {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                openAboutModal(userId);
-                            }}
-                        >
-                            i
-                        </button>
-                    )}
-                </Tooltip>
+                <button
+                    type="button"
+                    className={"vc-cf-info-btn" + (hasNote ? " vc-cf-info-noted" : "")}
+                    title="Click to show About info under Meet"
+                    aria-label="Show About info (Note, Meet, Nicknames, User ID)"
+                    onMouseDown={e => e.stopPropagation()}
+                    onClick={e => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        toggleAnchoredAboutCard(userId, rowRef.current ?? e.currentTarget);
+                    }}
+                >
+                    i
+                </button>
             )}
         </span>
     );
 }
 
-// ---------- Global Hover Card Overlay for raw DOM Call Tiles (prevents overflow-hidden clipping) ----------
-
-interface HoverCardState { userId: string; rect: DOMRect; }
-const hoverListeners = new Set<(st: HoverCardState | null) => void>();
-let hoverHideTimer: ReturnType<typeof setTimeout> | null = null;
-
-function showTileHover(userId: string, anchor: HTMLElement) {
-    if (hoverHideTimer) { clearTimeout(hoverHideTimer); hoverHideTimer = null; }
-    const rect = anchor.getBoundingClientRect();
-    hoverListeners.forEach(fn => fn({ userId, rect }));
-}
-
-function hideTileHoverSoon() {
-    if (hoverHideTimer) clearTimeout(hoverHideTimer);
-    hoverHideTimer = setTimeout(() => {
-        hoverListeners.forEach(fn => fn(null));
-    }, 120);
-}
-
 export function AboutTileHoverPortal() {
-    const [hover, setHover] = useState<HoverCardState | null>(null);
+    const [card, setCard] = useState<AnchoredCardState | null>(currentAnchored);
+    const [editing, setEditing] = useState(false);
+    const [draftNote, setDraftNote] = useState("");
     const [theme] = useHubTheme();
+    const popRef = useRef<HTMLDivElement>(null);
     useAboutLive();
 
     useEffect(() => {
-        const fn = (st: HoverCardState | null) => setHover(st);
-        hoverListeners.add(fn);
-        return () => { hoverListeners.delete(fn); };
+        const fn = (st: AnchoredCardState | null) => {
+            setCard(st);
+            setEditing(false);
+            setDraftNote(st ? (storeData[st.userId]?.note ?? "") : "");
+        };
+        cardListeners.add(fn);
+        return () => { cardListeners.delete(fn); };
     }, []);
 
-    if (!hover) return null;
-    const { userId, rect } = hover;
+    useEffect(() => {
+        if (!card) return;
+        const onDown = (e: MouseEvent) => {
+            const target = e.target as HTMLElement | null;
+            if (!target) return;
+            if (popRef.current?.contains(target)) return;
+            if (target.closest(".vc-cf-tile-info, .vc-cf-info-btn")) return;
+            emitAnchoredCard(null);
+        };
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === "Escape") emitAnchoredCard(null);
+        };
+        document.addEventListener("mousedown", onDown, true);
+        window.addEventListener("keydown", onKey, true);
+        return () => {
+            document.removeEventListener("mousedown", onDown, true);
+            window.removeEventListener("keydown", onKey, true);
+        };
+    }, [card]);
+
+    if (!card) return null;
+    const { userId, left, top } = card;
     const p = storeData[userId];
-    const top = Math.min(window.innerHeight - 190, Math.max(8, rect.bottom + 6));
-    const left = Math.min(window.innerWidth - 310, Math.max(8, rect.left));
-    const prevAvatars = p?.avatars ?? [];
+    const u = UserStore.getUser(userId) as any;
+    const curName = currentUserDisplayName(userId);
+    const prevNames = (p?.previousNames ?? []).filter(n => n !== curName);
+    const avatars = p?.avatars ?? [];
+    const meet = p?.meetCount ?? 0;
+
+    const saveInlineNote = () => {
+        setAboutNote(userId, draftNote);
+        setEditing(false);
+        toast("Note saved", "success");
+    };
 
     return (
         <div
+            ref={popRef}
             className="vc-hub-cp vc-cf-tile-popover"
             data-theme={theme}
             style={{ top, left }}
-            onMouseEnter={() => { if (hoverHideTimer) clearTimeout(hoverHideTimer); }}
-            onMouseLeave={hideTileHoverSoon}
+            onMouseDown={e => e.stopPropagation()}
+            onClick={e => e.stopPropagation()}
         >
-            <AboutTooltipBody userId={userId} />
-            {prevAvatars.length > 0 && (
-                <div className="vc-cf-pfp-strip">
-                    {prevAvatars.map(a => <PreviousAvatarThumb key={a.hash} snap={a} />)}
+            <div className="vc-cf-popover-head">
+                <span className="vc-cf-popover-title">{curName}</span>
+                <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                    <button
+                        type="button"
+                        className="vc-cf-popover-mini"
+                        onClick={() => { emitAnchoredCard(null); openAboutModal(userId); }}
+                    >
+                        Full About
+                    </button>
+                    <button
+                        type="button"
+                        className="vc-cf-popover-close"
+                        aria-label="Close"
+                        onClick={() => emitAnchoredCard(null)}
+                    >
+                        ✕
+                    </button>
+                </div>
+            </div>
+
+            <div className="vc-cf-about-tip">
+                <div className="vc-cf-about-tip-row">
+                    <span className="vc-cf-about-tip-k">Note:</span>
+                    {editing ? (
+                        <div className="vc-cf-inline-edit">
+                            <textarea
+                                className="vc-cf-about-textarea"
+                                style={{ padding: "5px 7px", fontSize: 11.5 }}
+                                rows={2}
+                                value={draftNote}
+                                onChange={e => setDraftNote(e.currentTarget.value)}
+                                placeholder="Add note…"
+                                autoFocus
+                            />
+                            <div style={{ display: "flex", gap: 5, justifyContent: "flex-end" }}>
+                                <button type="button" className="vc-cf-popover-mini" onClick={() => setEditing(false)}>Cancel</button>
+                                <button type="button" className="vc-cf-primary-btn" style={{ padding: "3px 9px", fontSize: 11 }} onClick={saveInlineNote}>Save</button>
+                            </div>
+                        </div>
+                    ) : (
+                        <span className="vc-cf-about-tip-v" style={{ flex: 1 }}>
+                            {p?.note || <span style={{ opacity: 0.6 }}>None</span>}{" "}
+                            <button
+                                type="button"
+                                className="vc-cf-popover-link"
+                                onClick={() => { setDraftNote(p?.note ?? ""); setEditing(true); }}
+                            >
+                                {p?.note ? "Edit" : "+ Add"}
+                            </button>
+                        </span>
+                    )}
+                </div>
+
+                <div className="vc-cf-about-tip-row">
+                    <span className="vc-cf-about-tip-k">Meet:</span>
+                    <span className="vc-cf-about-tip-v">
+                        {meet}{p?.lastMet ? ` · last ${ago(p.lastMet)} in ${p.lastChannel ?? "?"}` : ""}
+                    </span>
+                </div>
+
+                <div className="vc-cf-about-tip-row">
+                    <span className="vc-cf-about-tip-k">Nickname:</span>
+                    <span className="vc-cf-about-tip-v">
+                        {curName}{u?.username && u.username !== curName ? ` (@${u.username})` : ""}
+                        {prevNames.length > 0 ? ` · Prev: ${prevNames.slice(0, 5).join(", ")}` : ""}
+                    </span>
+                </div>
+
+                <div className="vc-cf-about-tip-row">
+                    <span className="vc-cf-about-tip-k">User ID:</span>
+                    <button
+                        type="button"
+                        className="vc-cf-popover-id"
+                        title="Click to copy User ID"
+                        onClick={() => { copyToClipboard(userId); toast("User ID copied", "success"); }}
+                    >
+                        {userId} · Copy
+                    </button>
+                </div>
+            </div>
+
+            {avatars.length > 0 && (
+                <div className="vc-cf-pfp-block">
+                    <span className="vc-cf-about-tip-k">Previous PFPs:</span>
+                    <div className="vc-cf-pfp-strip" style={{ marginTop: 4 }}>
+                        {avatars.map(a => <PreviousAvatarThumb key={a.hash} snap={a} />)}
+                    </div>
                 </div>
             )}
         </div>
@@ -490,14 +609,12 @@ export function updateTileAboutDom(leftWrap: HTMLElement, userId: string) {
         infoEl.type = "button";
         infoEl.className = "vc-cf-tile-info";
         infoEl.textContent = "i";
-        infoEl.setAttribute("aria-label", "About user — view or edit notes");
+        infoEl.title = "Click to show info under Meet";
+        infoEl.setAttribute("aria-label", "About user — click to toggle info under Meet");
         infoEl.addEventListener("click", e => {
             stop(e);
-            hideTileHoverSoon();
-            openAboutModal(infoEl.dataset.uid!);
+            toggleAnchoredAboutCard(infoEl.dataset.uid!, row!);
         });
-        infoEl.addEventListener("mouseenter", () => showTileHover(infoEl.dataset.uid!, infoEl));
-        infoEl.addEventListener("mouseleave", hideTileHoverSoon);
         row.appendChild(infoEl);
 
         leftWrap.appendChild(row);

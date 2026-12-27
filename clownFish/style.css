@@ -2224,7 +2224,7 @@
     background: rgb(124 106 242 / 14%);
 }
 
-/* Global floating tooltip portal for call card (i) hover */
+/* Anchored click-to-open card directly under Meet on left side */
 .vc-cf-tile-popover {
     position: fixed;
     z-index: 9999;
@@ -2236,6 +2236,105 @@
     color: var(--hub-text);
     box-shadow: var(--hub-shadow);
     pointer-events: auto;
+}
+
+.vc-cf-popover-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 7px;
+    margin-bottom: 7px;
+    border-bottom: 1px solid var(--hub-divider);
+}
+
+.vc-cf-popover-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--hub-text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-cf-popover-mini {
+    padding: 2px 7px;
+    border: 1px solid var(--hub-pill-border);
+    border-radius: 6px;
+    background: var(--hub-pill-bg);
+    color: var(--hub-sub);
+    font-size: 10.5px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.vc-cf-popover-mini:hover {
+    background: var(--hub-hover);
+    color: var(--hub-text);
+}
+
+.vc-cf-popover-close {
+    width: 20px;
+    height: 20px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--hub-sub);
+    font-size: 11px;
+    cursor: pointer;
+}
+
+.vc-cf-popover-close:hover {
+    background: var(--hub-hover);
+    color: var(--hub-text);
+}
+
+.vc-cf-inline-edit {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+
+.vc-cf-popover-link {
+    padding: 0 5px;
+    margin-left: 4px;
+    border: 1px solid var(--hub-pill-border);
+    border-radius: 5px;
+    background: var(--hub-pill-bg);
+    color: var(--hub-accent);
+    font-size: 10px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.vc-cf-popover-link:hover {
+    background: var(--hub-hover);
+}
+
+.vc-cf-popover-id {
+    padding: 1px 6px;
+    border: 1px solid var(--hub-pill-border);
+    border-radius: 5px;
+    background: var(--hub-pill-bg);
+    color: var(--hub-text);
+    font-family: var(--font-code, Consolas, monospace);
+    font-size: 11px;
+    cursor: pointer;
+}
+
+.vc-cf-popover-id:hover {
+    background: var(--hub-hover);
+}
+
+.vc-cf-pfp-block {
+    margin-top: 7px;
+    padding-top: 7px;
+    border-top: 1px solid var(--hub-divider);
 }
 
 .vc-cf-about-tip {
