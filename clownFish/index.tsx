@@ -11,9 +11,9 @@ import ErrorBoundary from "@components/ErrorBoundary";
 import definePlugin from "@utils/types";
 import type { User } from "@vencord/discord-types";
 import { findComponentByCodeLazy } from "@webpack";
-import { ChannelStore, FluxDispatcher, Popout, SelectedChannelStore, useEffect, useRef, useState, useStateFromStores, VoiceStateStore } from "@webpack/common";
+import { ChannelStore, FluxDispatcher, Popout, SelectedChannelStore, useEffect, useRef, UserStore, useState, useStateFromStores, VoiceStateStore } from "@webpack/common";
 
-import { AboutHubView, AboutTileHoverPortal, getAllAboutProfiles, initAbout, recordUserSighting, startTogether, stopAbout } from "./about";
+import { AboutCardBadges, AboutHubView, AboutTileHoverPortal, getAllAboutProfiles, initAbout, recordUserSighting, startTogether, stopAbout } from "./about";
 import {
     AutoKickBadge, autoKickContextPatch, getAutoKickCount, migrateLegacyTags,
     onAutoKickVoiceUpdate, openAutoKickManage, stopAutoKick
@@ -26,7 +26,7 @@ import {
 import { logger, settings, useHubTheme } from "./settings";
 import { migrateLegacyTextColor, PaletteIcon, TextColorButton, TextColorPanel } from "./textColor";
 import {
-    getJoinLogLength, KickButton, onVcControlsMessageCreate, onVcControlsVoiceUpdate,
+    getJoinLogLength, onVcControlsMessageCreate, onVcControlsVoiceUpdate,
     openBulk, openJoinLogModal, openServerCommands, startTiles, stopVcControls,
     vcContextPatch, VcControlsChatButton, VcManagerFallback, VcMixerIcon, VcPanelContent
 } from "./vcControls";
@@ -487,7 +487,9 @@ export default definePlugin({
         return (
             <ErrorBoundary noop key="vc-clownfish-vc-extras">
                 <>
-                    <KickButton user={user} />
+                    {user.id !== UserStore.getCurrentUser()?.id && (
+                        <AboutCardBadges userId={user.id} compact showInfo={false} />
+                    )}
                     <AutoKickBadge userId={user.id} compact prefix />
                 </>
             </ErrorBoundary>

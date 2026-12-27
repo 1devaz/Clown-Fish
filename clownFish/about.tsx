@@ -356,10 +356,10 @@ function AboutTooltipBody({ userId }: { userId: string; }) {
 
 // ---------- Inline Left-Side Card Badges (Meet: N + (i) icon) ----------
 
-export function AboutCardBadges({ userId, compact }: { userId: string; compact?: boolean; }) {
+export function AboutCardBadges({ userId, compact, showInfo = true }: { userId: string; compact?: boolean; showInfo?: boolean; }) {
     useAboutLive();
     const { showMeetOnCard, showAboutInfoOnCard } = settings.use(["showMeetOnCard", "showAboutInfoOnCard"]);
-    if (!showMeetOnCard && !showAboutInfoOnCard) return null;
+    if (!showMeetOnCard && !(showInfo && showAboutInfoOnCard)) return null;
 
     const meet = getMeetCount(userId);
     const hasNote = !!storeData[userId]?.note;
@@ -367,14 +367,26 @@ export function AboutCardBadges({ userId, compact }: { userId: string; compact?:
     return (
         <span className={"vc-cf-inline-about" + (compact ? " vc-cf-inline-compact" : "")} onClick={e => e.stopPropagation()}>
             {showMeetOnCard && (
-                <span
-                    className={"vc-cf-meet-pill" + (meet > 0 ? " vc-cf-meet-pos" : "")}
-                    title={seenText(userId)}
-                >
-                    Meet: {meet}
-                </span>
+                <Tooltip text={<AboutTooltipBody userId={userId} />}>
+                    {props => (
+                        <span
+                            {...props}
+                            className={"vc-cf-meet-pill" + (meet > 0 ? " vc-cf-meet-pos" : "")}
+                            style={{ cursor: "pointer" }}
+                            role="button"
+                            onMouseDown={e => e.stopPropagation()}
+                            onClick={e => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                openAboutModal(userId);
+                            }}
+                        >
+                            Meet: {meet}
+                        </span>
+                    )}
+                </Tooltip>
             )}
-            {showAboutInfoOnCard && (
+            {showInfo && showAboutInfoOnCard && (
                 <Tooltip text={<AboutTooltipBody userId={userId} />}>
                     {props => (
                         <button
