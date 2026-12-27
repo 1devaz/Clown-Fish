@@ -194,6 +194,7 @@ export function setAboutNote(userId: string, note: string) {
     dirty = true;
     DataStore.set(ABOUT_KEY, storeData).catch(e => logger.error("note save failed", e));
     notifyAbout();
+    window.dispatchEvent(new CustomEvent("vc-cf-refresh-tiles"));
 }
 
 // ---------- Profile History Tracking (Nicknames & PFPs per immutable userId) ----------
@@ -354,31 +355,31 @@ function AboutTooltipBody({ userId }: { userId: string; }) {
     );
 }
 
-// ---------- Inline Left-Side Card Badges (Meet: N + (i) icon) & Anchored Click Card Under Meet ----------
+// ---------- Inline Left-Side Card Badges & Notes-Only Editor Popover on (i) Click ----------
 
-interface AnchoredCardState { userId: string; left: number; top: number; }
-let currentAnchored: AnchoredCardState | null = null;
-const cardListeners = new Set<(st: AnchoredCardState | null) => void>();
+interface NoteEditorState { userId: string; left: number; top: number; }
+let currentEditor: NoteEditorState | null = null;
+const cardListeners = new Set<(st: NoteEditorState | null) => void>();
 
-function emitAnchoredCard(next: AnchoredCardState | null) {
-    currentAnchored = next;
+function emitNoteEditor(next: NoteEditorState | null) {
+    currentEditor = next;
     cardListeners.forEach(fn => fn(next));
 }
 
-export function toggleAnchoredAboutCard(userId: string, anchorEl: HTMLElement) {
+export function toggleNoteEditor(userId: string, anchorEl: HTMLElement) {
     if (cardListeners.size === 0) {
         openAboutModal(userId);
         return;
     }
-    if (currentAnchored?.userId === userId) {
-        emitAnchoredCard(null);
+    if (currentEditor?.userId === userId) {
+        emitNoteEditor(null);
         return;
     }
     recordUserSighting(userId);
     const rect = anchorEl.getBoundingClientRect();
-    const left = Math.min(window.innerWidth - 316, Math.max(8, rect.left));
-    const top = Math.min(window.innerHeight - 250, Math.max(8, rect.bottom + 6));
-    emitAnchoredCard({ userId, left, top });
+    const left = Math.min(window.innerWidth - 280, Math.max(8, rect.left));
+    const top = Math.min(window.innerHeight - 170, Math.max(8, rect.bottom + 6));
+    emitNoteEditor({ userId, left, top });
 }
 
 export function AboutCardBadges({ userId, compact, showInfo = true }: { userId: string; compact?: boolean; showInfo?: boolean; }) {
@@ -416,13 +417,13 @@ export function AboutCardBadges({ userId, compact, showInfo = true }: { userId: 
                 <button
                     type="button"
                     className={"vc-cf-info-btn" + (hasNote ? " vc-cf-info-noted" : "")}
-                    title="Click to show About info under Meet"
-                    aria-label="Show About info (Note, Meet, Nicknames, User ID)"
+                    title={hasNote ? `Note: ${storeData[userId]!.note} (click to edit)` : "Click to add a Note"}
+                    aria-label="Add or edit Note"
                     onMouseDown={e => e.stopPropagation()}
                     onClick={e => {
                         e.preventDefault();
                         e.stopPropagation();
-                        toggleAnchoredAboutCard(userId, rowRef.current ?? e.currentTarget);
+                        toggleNoteEditor(userId, rowRef.current ?? e.currentTarget);
                     }}
                 >
                     i
@@ -433,17 +434,14 @@ export function AboutCardBadges({ userId, compact, showInfo = true }: { userId: 
 }
 
 export function AboutTileHoverPortal() {
-    const [card, setCard] = useState<AnchoredCardState | null>(currentAnchored);
-    const [editing, setEditing] = useState(false);
+    const [card, setCard] = useState<NoteEditorState | null>(currentEditor);
     const [draftNote, setDraftNote] = useState("");
     const [theme] = useHubTheme();
     const popRef = useRef<HTMLDivElement>(null);
-    useAboutLive();
 
     useEffect(() => {
-        const fn = (st: AnchoredCardState | null) => {
+        const fn = (st: NoteEditorState | null) => {
             setCard(st);
-            setEditing(false);
             setDraftNote(st ? (storeData[st.userId]?.note ?? "") : "");
         };
         cardListeners.add(fn);
@@ -457,10 +455,10 @@ export function AboutTileHoverPortal() {
             if (!target) return;
             if (popRef.current?.contains(target)) return;
             if (target.closest(".vc-cf-tile-info, .vc-cf-info-btn")) return;
-            emitAnchoredCard(null);
+            emitNoteEditor(null);
         };
         const onKey = (e: KeyboardEvent) => {
-            if (e.key === "Escape") emitAnchoredCard(null);
+            if (e.key === "Escape") emitNoteEditor(null);
         };
         document.addEventListener("mousedown", onDown, true);
         window.addEventListener("keydown", onKey, true);
@@ -472,138 +470,101 @@ export function AboutTileHoverPortal() {
 
     if (!card) return null;
     const { userId, left, top } = card;
-    const p = storeData[userId];
-    const u = UserStore.getUser(userId) as any;
     const curName = currentUserDisplayName(userId);
-    const prevNames = (p?.previousNames ?? []).filter(n => n !== curName);
-    const avatars = p?.avatars ?? [];
-    const meet = p?.meetCount ?? 0;
+    const hadNote = !!storeData[userId]?.note;
 
-    const saveInlineNote = () => {
+    const save = () => {
         setAboutNote(userId, draftNote);
-        setEditing(false);
-        toast("Note saved", "success");
+        emitNoteEditor(null);
+        toast(draftNote.trim() ? "Note saved" : "Note cleared", "success");
     };
 
     const portalNode = (
         <div
             ref={popRef}
-            className="vc-hub-cp vc-cf-tile-popover"
+            className="vc-hub-cp vc-cf-tile-popover vc-cf-note-only-pop"
             data-theme={theme}
             style={{ top, left }}
+            onPointerDown={e => e.stopPropagation()}
             onMouseDown={e => e.stopPropagation()}
             onClick={e => e.stopPropagation()}
         >
             <div className="vc-cf-popover-head">
-                <span className="vc-cf-popover-title">{curName}</span>
-                <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                    <button
-                        type="button"
-                        className="vc-cf-popover-mini"
-                        onClick={() => { emitAnchoredCard(null); openAboutModal(userId); }}
-                    >
-                        Full About
-                    </button>
-                    <button
-                        type="button"
-                        className="vc-cf-popover-close"
-                        aria-label="Close"
-                        onClick={() => emitAnchoredCard(null)}
-                    >
-                        ✕
-                    </button>
+                <span className="vc-cf-popover-title">Note · {curName}</span>
+                <button
+                    type="button"
+                    className="vc-cf-popover-close"
+                    aria-label="Close"
+                    onClick={() => emitNoteEditor(null)}
+                >
+                    ✕
+                </button>
+            </div>
+            <textarea
+                className="vc-cf-about-textarea"
+                style={{ width: "100%", padding: "7px 9px", fontSize: 12 }}
+                rows={3}
+                value={draftNote}
+                onChange={e => setDraftNote(e.currentTarget.value)}
+                onKeyDown={e => {
+                    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                        e.preventDefault();
+                        save();
+                    }
+                }}
+                placeholder="Write a note about this user… (Ctrl+Enter saves)"
+                autoFocus
+            />
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 8 }}>
+                <button
+                    type="button"
+                    className="vc-cf-popover-mini"
+                    disabled={!hadNote && !draftNote.trim()}
+                    onClick={() => { setAboutNote(userId, ""); emitNoteEditor(null); toast("Note cleared", "message"); }}
+                >
+                    Clear
+                </button>
+                <div style={{ display: "flex", gap: 6 }}>
+                    <button type="button" className="vc-cf-popover-mini" onClick={() => emitNoteEditor(null)}>Cancel</button>
+                    <button type="button" className="vc-cf-primary-btn" style={{ padding: "4px 12px", fontSize: 11.5 }} onClick={save}>Save</button>
                 </div>
             </div>
-
-            <div className="vc-cf-about-tip">
-                <div className="vc-cf-about-tip-row">
-                    <span className="vc-cf-about-tip-k">Note:</span>
-                    {editing ? (
-                        <div className="vc-cf-inline-edit">
-                            <textarea
-                                className="vc-cf-about-textarea"
-                                style={{ padding: "5px 7px", fontSize: 11.5 }}
-                                rows={2}
-                                value={draftNote}
-                                onChange={e => setDraftNote(e.currentTarget.value)}
-                                placeholder="Add note…"
-                                autoFocus
-                            />
-                            <div style={{ display: "flex", gap: 5, justifyContent: "flex-end" }}>
-                                <button type="button" className="vc-cf-popover-mini" onClick={() => setEditing(false)}>Cancel</button>
-                                <button type="button" className="vc-cf-primary-btn" style={{ padding: "3px 9px", fontSize: 11 }} onClick={saveInlineNote}>Save</button>
-                            </div>
-                        </div>
-                    ) : (
-                        <span className="vc-cf-about-tip-v" style={{ flex: 1 }}>
-                            {p?.note || <span style={{ opacity: 0.6 }}>None</span>}{" "}
-                            <button
-                                type="button"
-                                className="vc-cf-popover-link"
-                                onClick={() => { setDraftNote(p?.note ?? ""); setEditing(true); }}
-                            >
-                                {p?.note ? "Edit" : "+ Add"}
-                            </button>
-                        </span>
-                    )}
-                </div>
-
-                <div className="vc-cf-about-tip-row">
-                    <span className="vc-cf-about-tip-k">Meet:</span>
-                    <span className="vc-cf-about-tip-v">
-                        {meet}{p?.lastMet ? ` · last ${ago(p.lastMet)} in ${p.lastChannel ?? "?"}` : ""}
-                    </span>
-                </div>
-
-                <div className="vc-cf-about-tip-row">
-                    <span className="vc-cf-about-tip-k">Nickname:</span>
-                    <span className="vc-cf-about-tip-v">
-                        {curName}{u?.username && u.username !== curName ? ` (@${u.username})` : ""}
-                        {prevNames.length > 0 ? ` · Prev: ${prevNames.slice(0, 5).join(", ")}` : ""}
-                    </span>
-                </div>
-
-                <div className="vc-cf-about-tip-row">
-                    <span className="vc-cf-about-tip-k">User ID:</span>
-                    <button
-                        type="button"
-                        className="vc-cf-popover-id"
-                        title="Click to copy User ID"
-                        onClick={() => { copyToClipboard(userId); toast("User ID copied", "success"); }}
-                    >
-                        {userId} · Copy
-                    </button>
-                </div>
-            </div>
-
-            {avatars.length > 0 && (
-                <div className="vc-cf-pfp-block">
-                    <span className="vc-cf-about-tip-k">Previous PFPs:</span>
-                    <div className="vc-cf-pfp-strip" style={{ marginTop: 4 }}>
-                        {avatars.map(a => <PreviousAvatarThumb key={a.hash} snap={a} />)}
-                    </div>
-                </div>
-            )}
         </div>
     );
 
     return ReactDOM.createPortal(portalNode, document.body);
 }
 
-/** Attach/refresh the left-side 'Meet: N' + '(i)' badge inside a call card's .vc-cf-tile-left wrapper */
+/**
+ * Directly display About details (Note, Nickname + previous names, User ID, Previous PFPs)
+ * on the left side of each call card right under Meet: N, with (i) editing Notes only.
+ */
 export function updateTileAboutDom(leftWrap: HTMLElement, userId: string) {
     const meet = getMeetCount(userId);
     const p = storeData[userId];
     const showMeet = !!settings.store.showMeetOnCard;
     const showInfo = !!settings.store.showAboutInfoOnCard;
 
+    const u = UserStore.getUser(userId) as any;
+    const curName = currentUserDisplayName(userId);
+    const prevNames = (p?.previousNames ?? []).filter(n => n !== curName).slice(0, 3);
+    const prevAvatars = (p?.avatars ?? []).slice(0, 5);
+    const noteText = p?.note ?? "";
+
     let row = leftWrap.querySelector<HTMLElement>(":scope > .vc-cf-tile-about-row");
-    if (!showMeet && !showInfo) { row?.remove(); return; }
+    let cardBox = leftWrap.querySelector<HTMLElement>(":scope > .vc-cf-tile-about-card");
+
+    if (!showMeet && !showInfo) {
+        row?.remove();
+        cardBox?.remove();
+        return;
+    }
 
     if (!row) {
         row = document.createElement("div");
         row.className = "vc-cf-tile-about-row";
         const stop = (e: Event) => { e.preventDefault(); e.stopPropagation(); };
+        row.addEventListener("pointerdown", e => e.stopPropagation());
         row.addEventListener("mousedown", e => e.stopPropagation());
         row.addEventListener("dblclick", stop);
 
@@ -615,13 +576,13 @@ export function updateTileAboutDom(leftWrap: HTMLElement, userId: string) {
         infoEl.type = "button";
         infoEl.className = "vc-cf-tile-info";
         infoEl.textContent = "i";
-        infoEl.title = "Click to show info under Meet";
-        infoEl.setAttribute("aria-label", "About user — click to toggle info under Meet");
+        infoEl.title = "Click to add/edit Note";
+        infoEl.setAttribute("aria-label", "Edit user Note");
         infoEl.addEventListener("pointerdown", e => e.stopPropagation());
         infoEl.addEventListener("mousedown", e => e.stopPropagation());
         infoEl.addEventListener("click", e => {
             stop(e);
-            toggleAnchoredAboutCard(infoEl.dataset.uid!, row!);
+            toggleNoteEditor(infoEl.dataset.uid!, row!);
         });
         row.appendChild(infoEl);
 
@@ -638,7 +599,83 @@ export function updateTileAboutDom(leftWrap: HTMLElement, userId: string) {
 
     infoEl.style.display = showInfo ? "" : "none";
     infoEl.dataset.uid = userId;
-    infoEl.classList.toggle("vc-cf-tile-info-noted", !!p?.note);
+    infoEl.classList.toggle("vc-cf-tile-info-noted", !!noteText);
+
+    if (!cardBox) {
+        cardBox = document.createElement("div");
+        cardBox.className = "vc-cf-tile-about-card";
+        cardBox.addEventListener("pointerdown", e => e.stopPropagation());
+        cardBox.addEventListener("mousedown", e => e.stopPropagation());
+        cardBox.addEventListener("dblclick", e => { e.preventDefault(); e.stopPropagation(); });
+        leftWrap.appendChild(cardBox);
+    }
+
+    const sig = [
+        userId,
+        noteText,
+        curName,
+        u?.username ?? "",
+        prevNames.join(","),
+        prevAvatars.map(a => a.hash).join(",")
+    ].join("|");
+
+    if (cardBox.dataset.sig === sig) return;
+    cardBox.dataset.sig = sig;
+    cardBox.replaceChildren();
+
+    const addKv = (label: string, val: string, onClick?: () => void, title?: string) => {
+        const line = document.createElement("div");
+        line.className = "vc-cf-tile-kv";
+        const k = document.createElement("span");
+        k.className = "vc-cf-tile-k";
+        k.textContent = label + ": ";
+        const v = document.createElement("span");
+        v.className = "vc-cf-tile-v" + (onClick ? " vc-cf-tile-v-click" : "");
+        v.textContent = val;
+        if (title) v.title = title;
+        if (onClick) {
+            v.addEventListener("click", e => {
+                e.preventDefault();
+                e.stopPropagation();
+                onClick();
+            });
+        }
+        line.appendChild(k);
+        line.appendChild(v);
+        cardBox!.appendChild(line);
+    };
+
+    if (noteText) {
+        addKv("Note", noteText, () => toggleNoteEditor(userId, row!), "Click to edit note");
+    }
+
+    const nickDisplay = u?.username && u.username !== curName ? `${curName} (@${u.username})` : curName;
+    const nickFull = prevNames.length > 0 ? `${nickDisplay} · Prev: ${prevNames.join(", ")}` : nickDisplay;
+    addKv("Nick", nickFull);
+
+    addKv("ID", userId, () => {
+        copyToClipboard(userId);
+        toast("User ID copied", "success");
+    }, "Click to copy User ID");
+
+    if (prevAvatars.length > 1) {
+        const pfpRow = document.createElement("div");
+        pfpRow.className = "vc-cf-tile-pfps";
+        const lbl = document.createElement("span");
+        lbl.className = "vc-cf-tile-k";
+        lbl.textContent = "PFPs:";
+        pfpRow.appendChild(lbl);
+        for (const a of prevAvatars.slice(1)) {
+            const img = document.createElement("img");
+            img.className = "vc-cf-tile-pfp";
+            img.src = a.url;
+            img.alt = "";
+            img.title = `Previous PFP · seen ${ago(a.firstSeen)}`;
+            img.addEventListener("error", () => img.remove());
+            pfpRow.appendChild(img);
+        }
+        cardBox.appendChild(pfpRow);
+    }
 }
 
 // ---------- User About Detail Modal & Note Editor ----------
