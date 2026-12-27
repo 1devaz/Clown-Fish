@@ -4,20 +4,17 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import "./style.css";
-
 import { ChatBarButton, ChatBarButtonFactory } from "@api/ChatButtons";
-import { definePluginSettings } from "@api/Settings";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { copyToClipboard } from "@utils/clipboard";
 import { insertTextIntoChatInputBox, sendMessage } from "@utils/discord";
-import definePlugin, { IconProps, OptionType } from "@utils/types";
-import { ChannelStore, DraftType, Popout, showToast, UploadHandler, UserStore, useRef, useState } from "@webpack/common";
+import { IconProps } from "@utils/types";
+import { ChannelStore, DraftType, Popout, SelectedChannelStore, UploadHandler, UserStore, useRef, useState } from "@webpack/common";
 
-const toast = (text: string, ok = true) => showToast({ text, variant: ok ? "success" : "critical" });
+import { ColorMode, DEFAULT_TEXTCOLOR_PREFS, plain, settings, TextColorPrefs, TextStyle } from "./settings";
+import { toast } from "./ui";
 
-// Discord's ANSI palette (what everyone sees in ```ansi blocks)
-const FG = [
+const FG: { code: number; name: string; css: string; }[] = [
     { code: 30, name: "Gray", css: "#4f545c" },
     { code: 31, name: "Red", css: "#dc322f" },
     { code: 32, name: "Green", css: "#859900" },
@@ -27,7 +24,8 @@ const FG = [
     { code: 36, name: "Cyan", css: "#2aa198" },
     { code: 37, name: "White", css: "#ffffff" }
 ];
-const BG = [
+
+const BG: { code: number; name: string; css: string; }[] = [
     { code: 0, name: "None", css: "transparent" },
     { code: 40, name: "Night", css: "#002b36" },
     { code: 41, name: "Orange", css: "#cb4b16" },
@@ -38,59 +36,50 @@ const BG = [
     { code: 46, name: "Silver", css: "#93a1a1" },
     { code: 47, name: "Cream", css: "#fdf6e3" }
 ];
+
 const RAINBOW = [31, 33, 32, 36, 34, 35];
 
-type Mode = "solid" | "rainbow-letters" | "rainbow-words";
-const MODES: { value: Mode; label: string; }[] = [
+const MODES: { value: ColorMode; label: string; }[] = [
     { value: "solid", label: "One color" },
     { value: "rainbow-words", label: "Rainbow words" },
     { value: "rainbow-letters", label: "Rainbow letters" }
 ];
 
-// ---------- unicode text styles: real different characters, so they show styled on EVERY device,
-// phones included, not just where ANSI colors render ----------
-
-type TextStyle = "none" | "bold" | "mono" | "fullwidth" | "smallcaps";
-
 const TEXT_STYLES: { value: TextStyle; label: string; }[] = [
     { value: "none", label: "Normal" },
     { value: "bold", label: "𝗕𝗼𝗹𝗱" },
     { value: "mono", label: "𝚖𝚘𝚗𝚘" },
-    { value: "fullwidth", label: "Ｗｉｄｅ" },
+    { value: "wide", label: "Ｗｉｄｅ" },
     { value: "smallcaps", label: "ᴄᴀᴘs" }
 ];
 
-const SMALL_CAPS: Record<string, string> = {
-    a: "ᴀ", b: "ʙ", c: "ᴄ", d: "ᴅ", e: "ᴇ", f: "ꜰ", g: "ɢ", h: "ʜ", i: "ɪ", j: "ᴊ",
-    k: "ᴋ", l: "ʟ", m: "ᴍ", n: "ɴ", o: "ᴏ", p: "ᴘ", q: "ǫ", r: "ʀ", s: "s", t: "ᴛ",
-    u: "ᴜ", v: "ᴠ", w: "ᴡ", x: "x", y: "ʏ", z: "ᴢ"
-};
+const SMALL_CAPS = "ᴀʙᴄᴅᴇғɢʜɪᴊᴋʟᴍɴᴏᴘǫʀsᴛᴜᴠᴡxʏᴢ";
 
-function applyTextStyle(text: string, style: TextStyle): string {
-    if (style === "none") return text;
-    let out = "";
-    for (const c of text) {
-        const code = c.codePointAt(0)!;
-        if (style === "bold") {
-            if (code >= 65 && code <= 90) out += String.fromCodePoint(0x1D5D4 + (code - 65));
-            else if (code >= 97 && code <= 122) out += String.fromCodePoint(0x1D5EE + (code - 97));
-            else if (code >= 48 && code <= 57) out += String.fromCodePoint(0x1D7EC + (code - 48));
-            else out += c;
-        } else if (style === "mono") {
-            if (code >= 65 && code <= 90) out += String.fromCodePoint(0x1D670 + (code - 65));
-            else if (code >= 97 && code <= 122) out += String.fromCodePoint(0x1D68A + (code - 97));
-            else if (code >= 48 && code <= 57) out += String.fromCodePoint(0x1D7F6 + (code - 48));
-            else out += c;
-        } else if (style === "fullwidth") {
-            out += (code >= 33 && code <= 126) ? String.fromCodePoint(code + 0xFEE0) : c;
-        } else if (style === "smallcaps") {
-            out += SMALL_CAPS[c.toLowerCase()] ?? c;
-        }
-    }
-    return out;
+function offsetText(text: string, upperStart: number, lowerStart: number, digitStart?: number) {
+    return [...text].map(c => {
+        const n = c.charCodeAt(0);
+        if (n >= 65 && n <= 90) return String.fromCodePoint(upperStart + n - 65);
+        if (n >= 97 && n <= 122) return String.fromCodePoint(lowerStart + n - 97);
+        if (digitStart && n >= 48 && n <= 57) return String.fromCodePoint(digitStart + n - 48);
+        return c;
+    }).join("");
 }
 
-// case transforms rewrite what you typed in the text box
+function applyTextStyle(text: string, style: TextStyle) {
+    if (style === "bold") return offsetText(text, 0x1D5D4, 0x1D5EE, 0x1D7EC);
+    if (style === "mono") return offsetText(text, 0x1D670, 0x1D68A, 0x1D7F6);
+    if (style === "wide") return [...text].map(c => {
+        if (c === " ") return "\u3000";
+        const n = c.charCodeAt(0);
+        return n >= 33 && n <= 126 ? String.fromCodePoint(0xFF01 + n - 33) : c;
+    }).join("");
+    if (style === "smallcaps") return [...text].map(c => {
+        const n = c.charCodeAt(0);
+        return n >= 97 && n <= 122 ? SMALL_CAPS[n - 97] : c;
+    }).join("");
+    return text;
+}
+
 const CASE_TRANSFORMS: { label: string; run(t: string): string; }[] = [
     { label: "UPPER", run: t => t.toUpperCase() },
     { label: "lower", run: t => t.toLowerCase() },
@@ -98,34 +87,12 @@ const CASE_TRANSFORMS: { label: string; run(t: string): string; }[] = [
     { label: "aLtErNaTe", run: t => [...t].map((c, i) => i % 2 ? c.toLowerCase() : c.toUpperCase()).join("") }
 ];
 
-// ---------- what you picked last time is remembered ----------
-
-interface Prefs {
-    fg: number; bg: number; bold: boolean; underline: boolean; mode: Mode; textStyle: TextStyle;
-    imgSize: number; customColors: boolean; imgFg: string; imgBg: string;
-}
-
-const DEFAULT_PREFS: Prefs = {
-    fg: 31, bg: 0, bold: true, underline: false, mode: "solid", textStyle: "none",
-    imgSize: 26, customColors: false, imgFg: "#ffffff", imgBg: "#2b2d31"
-};
-
-const settings = definePluginSettings({
-    prefs: {
-        type: OptionType.CUSTOM,
-        default: DEFAULT_PREFS
-    }
-});
-
-// kept while Discord is open, so closing the popout by accident doesn't lose what you typed
 let draft = "";
-
 const ESC = "\u001b";
 const code = (...c: number[]) => `${ESC}[${c.join(";")}m`;
-
 type Piece = { t: string; fg: number; };
 
-function build(text: string, { fg, bg, bold, underline, mode }: Prefs) {
+function build(text: string, { fg, bg, bold, underline, mode }: TextColorPrefs) {
     const style = [bold ? 1 : 0, ...(underline ? [4] : [])];
     const withBg = (c: number[]) => (bg ? [...c, bg] : c);
     const pieces: Piece[] = [];
@@ -137,25 +104,19 @@ function build(text: string, { fg, bg, bold, underline, mode }: Prefs) {
         for (const p of parts) {
             if (!p) continue;
             const last = pieces[pieces.length - 1];
-            // spaces have no color of their own: glue them to the piece before, so they don't cost an extra color code
             if (!p.trim() && last) { last.t += p; continue; }
             pieces.push({ t: p, fg: p.trim() ? RAINBOW[i++ % RAINBOW.length] : fg });
         }
     }
 
-    // a ``` inside the text would close the code block early
-    const safe = (t: string) => t.replaceAll("```", "`​``");
+    const safe = (t: string) => t.replaceAll("```", "`\u200b``");
     const body = pieces.map(p => code(...withBg([...style, p.fg])) + safe(p.t)).join("");
     return { ansi: "```ansi\n" + body + code(0) + "\n```", pieces };
 }
 
 const messageLimit = () => ((UserStore.getCurrentUser() as any)?.premiumType === 2 ? 4000 : 2000);
+const fgCss = (c: number) => FG.find(f => f.code === c)?.css ?? "#ffffff";
 
-// ---------- render colored text to an image (so phones see the colors too) ----------
-
-const fgCss = (code: number) => FG.find(f => f.code === code)?.css ?? "#ffffff";
-
-// split pieces into draw parts; each whitespace char (including newlines) becomes its own part
 function splitPieces(pieces: Piece[]) {
     const parts: Piece[] = [];
     for (const p of pieces) {
@@ -175,7 +136,6 @@ async function renderImage(pieces: Piece[], bold: boolean, underline: boolean, b
     measure.font = font;
     const parts = splitPieces(pieces);
 
-    // layout pass: word-wrap, record a line number + x for each part
     type Placed = Piece & { x: number; line: number; w: number; };
     const placed: Placed[] = [];
     let x = 0, line = 0, usedW = 0;
@@ -197,7 +157,6 @@ async function renderImage(pieces: Piece[], bold: boolean, underline: boolean, b
     const ctx = canvas.getContext("2d")!;
     ctx.scale(scale, scale);
 
-    // background: the highlight color if chosen, else Discord's code-block grey
     ctx.fillStyle = bgCss && bgCss !== "transparent" ? bgCss : "#2b2d31";
     ctx.beginPath();
     ctx.roundRect(0, 0, width, height, 14);
@@ -223,6 +182,15 @@ async function renderImage(pieces: Piece[], bold: boolean, underline: boolean, b
     return new File([blob], "colored.png", { type: "image/png" });
 }
 
+export function migrateLegacyTextColor() {
+    try {
+        const legacy = (Vencord.Settings.plugins as any)?.ColorText;
+        if (legacy?.prefs && JSON.stringify(settings.store.textColorPrefs) === JSON.stringify(DEFAULT_TEXTCOLOR_PREFS)) {
+            settings.store.textColorPrefs = { ...DEFAULT_TEXTCOLOR_PREFS, ...plain(legacy.prefs) };
+        }
+    } catch { /* ignore */ }
+}
+
 function Swatch({ color, active, title, onClick }: { color: string; active: boolean; title: string; onClick(): void; }) {
     return <button className={`vc-ct-swatch${active ? " vc-ct-active" : ""}`} style={{ background: color }} title={title} aria-label={title} aria-pressed={active} onClick={onClick} />;
 }
@@ -231,16 +199,17 @@ function Chip({ active, onClick, children, title }: { active?: boolean; onClick(
     return <button className={`vc-ct-chip${active ? " vc-ct-active" : ""}`} aria-pressed={active} title={title} onClick={onClick}>{children}</button>;
 }
 
-function ColorPanel({ channelId, close }: { channelId: string; close: () => void; }) {
+export function TextColorPanel({ channelId, close, embedded }: { channelId?: string | null; close: () => void; embedded?: boolean; }) {
+    const activeChannelId = channelId ?? SelectedChannelStore.getChannelId();
     const [text, setTextState] = useState(draft);
-    const [prefs, setPrefs] = useState<Prefs>(() => ({ ...DEFAULT_PREFS, ...JSON.parse(JSON.stringify(settings.store.prefs ?? {})) }));
-    const [imgOpen, setImgOpen] = useState(prefs.customColors || prefs.imgSize !== DEFAULT_PREFS.imgSize);
+    const [prefs, setPrefs] = useState<TextColorPrefs>(() => ({ ...DEFAULT_TEXTCOLOR_PREFS, ...plain(settings.store.textColorPrefs) }));
+    const [imgOpen, setImgOpen] = useState(prefs.customColors || prefs.imgSize !== DEFAULT_TEXTCOLOR_PREFS.imgSize);
 
     const setText = (v: string) => { draft = v; setTextState(v); };
-    const set = (patch: Partial<Prefs>) => {
+    const set = (patch: Partial<TextColorPrefs>) => {
         const next = { ...prefs, ...patch };
         setPrefs(next);
-        settings.store.prefs = next;
+        settings.store.textColorPrefs = next;
     };
 
     const styledText = applyTextStyle(text, prefs.textStyle);
@@ -254,7 +223,7 @@ function ColorPanel({ channelId, close }: { channelId: string; close: () => void
     const finish = () => { setText(""); close(); };
 
     const sendImage = async () => {
-        if (empty) return;
+        if (empty || !activeChannelId) return;
         try {
             const file = await renderImage(
                 build(styledText, prefs).pieces,
@@ -263,23 +232,35 @@ function ColorPanel({ channelId, close }: { channelId: string; close: () => void
                 prefs.imgSize,
                 prefs.customColors ? prefs.imgFg : undefined
             );
-            UploadHandler.promptToUpload([file], ChannelStore.getChannel(channelId), DraftType.ChannelMessage);
+            UploadHandler.promptToUpload([file], ChannelStore.getChannel(activeChannelId), DraftType.ChannelMessage);
             finish();
-            toast("Image added, press Enter to send");
+            toast("Image added, press Enter to send", "success");
         } catch {
-            toast("Couldn't make the image", false);
+            toast("Couldn't make the image", "failure");
         }
     };
 
-    const send = () => { if (empty || tooLong) return; sendMessage(channelId, { content: ansi }); finish(); };
-    const toBox = () => { if (empty || tooLong) return; insertTextIntoChatInputBox(ansi); finish(); };
-    const copy = async () => { if (empty) return; await copyToClipboard(ansi); toast("Copied to clipboard"); };
+    const send = () => {
+        if (empty || tooLong || !activeChannelId) return;
+        sendMessage(activeChannelId, { content: ansi });
+        finish();
+    };
+    const toBox = () => {
+        if (empty || tooLong) return;
+        insertTextIntoChatInputBox(ansi);
+        finish();
+    };
+    const copy = async () => {
+        if (empty) return;
+        await copyToClipboard(ansi);
+        toast("Copied to clipboard", "success");
+    };
 
     return (
-        <div className="vc-ct-popout" role="dialog" aria-label="Color text">
+        <div className={embedded ? "vc-ct-popout vc-ct-embedded" : "vc-ct-popout"} role="dialog" aria-label="TextColor">
             <div className="vc-ct-head">
-                <div className="vc-ct-title">Color text</div>
-                <button className="vc-ct-link" onClick={() => { set(DEFAULT_PREFS); setText(""); }} title="Clear the text and go back to the default style">Reset</button>
+                <div className="vc-ct-title">TextColor</div>
+                <button className="vc-ct-link" onClick={() => { set(DEFAULT_TEXTCOLOR_PREFS); setText(""); }} title="Reset to default">Reset</button>
             </div>
             <textarea
                 className="vc-ct-input"
@@ -310,7 +291,7 @@ function ColorPanel({ channelId, close }: { channelId: string; close: () => void
                 {TEXT_STYLES.map(s => <Chip key={s.value} active={prefs.textStyle === s.value} onClick={() => set({ textStyle: s.value })}>{s.label}</Chip>)}
             </div>
             <div className="vc-ct-row">
-                {CASE_TRANSFORMS.map(c => <Chip key={c.label} onClick={() => setText(c.run(text))} title="Rewrites the text you typed">{c.label}</Chip>)}
+                {CASE_TRANSFORMS.map(c => <Chip key={c.label} onClick={() => setText(c.run(text))} title="Rewrites typed text">{c.label}</Chip>)}
             </div>
 
             <div className="vc-ct-head">
@@ -327,8 +308,8 @@ function ColorPanel({ channelId, close }: { channelId: string; close: () => void
                     }}>{p.t}</span>
                 ))}
             </pre>
-            {usesImageColors && <div className="vc-ct-note">Showing your custom image colors. They only apply to “Send as image”.</div>}
-            {tooLong && <div className="vc-ct-note vc-ct-over">Too long to send as text (color codes count toward Discord's limit). Use “Send as image”, or try “Rainbow words” or one color.</div>}
+            {usesImageColors && <div className="vc-ct-note">Showing custom image colors (applies to “Send as image”).</div>}
+            {tooLong && <div className="vc-ct-note vc-ct-over">Too long for text ({limit} limit). Use “Send as image”, “Rainbow words”, or one color.</div>}
 
             <button className="vc-ct-disclosure" aria-expanded={imgOpen} onClick={() => setImgOpen(v => !v)}>
                 <span>{imgOpen ? "▾" : "▸"} Image options</span>
@@ -343,7 +324,7 @@ function ColorPanel({ channelId, close }: { channelId: string; close: () => void
                     </label>
                     <label className="vc-ct-check">
                         <input type="checkbox" checked={prefs.customColors} onChange={e => set({ customColors: e.currentTarget.checked })} />
-                        Custom colors (any color, one for all the text)
+                        Custom colors (one hex color for text &amp; card)
                     </label>
                     {prefs.customColors && (
                         <div className="vc-ct-row">
@@ -356,8 +337,8 @@ function ColorPanel({ channelId, close }: { channelId: string; close: () => void
 
             <div className="vc-ct-sep" />
             <div className="vc-ct-actions">
-                <button className="vc-ct-tool vc-ct-primary" disabled={empty || tooLong} onClick={send}><CtIcon name="send" /><span>Send</span></button>
-                <button className="vc-ct-tool" disabled={empty} onClick={sendImage} title="Shows the colors on phones too"><CtIcon name="image" /><span>Send as image</span></button>
+                <button className="vc-ct-tool vc-ct-primary" disabled={empty || tooLong || !activeChannelId} onClick={send}><CtIcon name="send" /><span>Send</span></button>
+                <button className="vc-ct-tool" disabled={empty || !activeChannelId} onClick={sendImage} title="Shows colors on phones too"><CtIcon name="image" /><span>Send as image</span></button>
                 <button className="vc-ct-tool" disabled={empty || tooLong} onClick={toBox}><CtIcon name="box" /><span>To chat box</span></button>
                 <button className="vc-ct-tool" disabled={empty} onClick={copy}><CtIcon name="copy" /><span>Copy</span></button>
             </div>
@@ -381,7 +362,7 @@ function CtIcon({ name }: { name: string; }) {
     );
 }
 
-function PaletteIcon({ height = 22, width = 22, className }: IconProps) {
+export function PaletteIcon({ height = 22, width = 22, className }: IconProps) {
     return (
         <svg width={width} height={height} viewBox="0 0 24 24" fill="none" stroke="currentColor"
             strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"
@@ -392,7 +373,7 @@ function PaletteIcon({ height = 22, width = 22, className }: IconProps) {
     );
 }
 
-const ColorButton: ChatBarButtonFactory = ({ channel }) => {
+export const TextColorButton: ChatBarButtonFactory = ({ channel }) => {
     const buttonRef = useRef(null);
     const [show, setShow] = useState(false);
     if (!channel) return null;
@@ -405,25 +386,13 @@ const ColorButton: ChatBarButtonFactory = ({ channel }) => {
             shouldShow={show}
             onRequestClose={() => setShow(false)}
             targetElementRef={buttonRef}
-            renderPopout={({ closePopout }) => <ErrorBoundary><ColorPanel channelId={channel.id} close={closePopout} /></ErrorBoundary>}
+            renderPopout={({ closePopout }) => <ErrorBoundary><TextColorPanel channelId={channel.id} close={closePopout} /></ErrorBoundary>}
         >
             {() => (
-                <ChatBarButton tooltip="Color text" onClick={() => setShow(v => !v)}>
+                <ChatBarButton tooltip="TextColor" onClick={() => setShow(v => !v)}>
                     <span ref={buttonRef} className="vc-ct-iconwrap"><PaletteIcon /></span>
                 </ChatBarButton>
             )}
         </Popout>
     );
 };
-
-export default definePlugin({
-    name: "ColorText",
-    description: "Write colored / rainbow / unicode-styled text, with case transforms, custom image colors & size, copy, or send as an image",
-    authors: [{ name: "you", id: 0n }],
-    settings,
-
-    chatBarButton: {
-        icon: PaletteIcon,
-        render: ColorButton
-    }
-});

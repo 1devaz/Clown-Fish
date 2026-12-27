@@ -125,7 +125,7 @@
     font-family: inherit;
 }
 
-/* ✕ on the big call cards */
+/* âœ• on the big call cards */
 .vc-quickkick-tile-btn {
     position: absolute;
     top: 8px;
@@ -1412,4 +1412,1129 @@
     align-items: center;
     gap: 5px;
     flex-shrink: 0;
+}
+
+
+.vc-vctagger-badge {
+    display: inline-flex;
+    align-items: center;
+    margin-left: 6px;
+    padding: 0 5px;
+    border-radius: 4px;
+    background: #ed4245;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 16px;
+    white-space: nowrap;
+    cursor: pointer;
+    flex-shrink: 0;
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.vc-vctagger-badge:hover { filter: brightness(1.12); }
+.vc-vctagger-static { margin-left: 0; cursor: default; }
+.vc-vctagger-static:hover { filter: none; }
+
+.vc-vctagger-compact {
+    font-size: 10px;
+    line-height: 14px;
+    padding: 0 4px;
+}
+
+.vc-vctagger-modal {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 0;
+}
+
+.vc-vctagger-prefix {
+    margin-left: 0;
+    margin-right: 5px;
+}
+
+.vc-vctagger-tile {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    z-index: 10;
+    font-size: 13px;
+    line-height: 20px;
+    padding: 0 7px;
+    margin: 0;
+    box-shadow: 0 2px 6px rgb(0 0 0 / 40%);
+}
+
+/* ---------- tag editor ---------- */
+.vc-vctagger-hint {
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: rgb(255 255 255 / 8%);
+    color: rgb(255 255 255 / 80%);
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+.vc-vctagger-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.vc-vctagger-chip {
+    padding: 3px 9px;
+    border: 1px solid rgb(255 255 255 / 16%);
+    border-radius: 999px;
+    background: transparent;
+    color: #fff;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.vc-vctagger-chip:hover { background: rgb(255 255 255 / 10%); }
+.vc-vctagger-chip-on { border-color: #fff; background: #fff; color: #000; }
+.vc-vctagger-chip-on:hover { background: #fff; }
+
+.vc-vctagger-swatch {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 2px solid transparent;
+    border-radius: 50%;
+    cursor: pointer;
+    transition: transform .12s;
+}
+
+.vc-vctagger-swatch:hover { transform: scale(1.1); }
+.vc-vctagger-swatch-on { border-color: #fff; box-shadow: 0 0 0 2px #000 inset; }
+.vc-vctagger-preview { margin-left: auto; }
+.vc-vctagger-preview .vc-vctagger-badge { margin: 0; cursor: default; }
+
+/* ---------- manage tags ---------- */
+.vc-vctagger-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 0 10px;
+}
+
+.vc-vctagger-toolbar .vc-bm-input { flex: 1; min-width: 0; }
+
+.vc-vctagger-tool {
+    flex-shrink: 0;
+    padding: 7px 11px;
+    border: 1px solid rgb(255 255 255 / 16%);
+    border-radius: 8px;
+    background: transparent;
+    color: #fff;
+    font-size: 12.5px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.vc-vctagger-tool:hover:not(:disabled) { background: #fff; color: #000; }
+.vc-vctagger-tool:disabled { opacity: .4; cursor: default; }
+.vc-vctagger-tool-danger:hover:not(:disabled) { border-color: #da373c; background: #da373c; color: #fff; }
+
+.vc-vctagger-import {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+    padding-bottom: 10px;
+}
+
+.vc-vctagger-import textarea {
+    width: 100%;
+    min-height: 90px;
+    box-sizing: border-box;
+    padding: 9px 11px;
+    border: 1px solid rgb(255 255 255 / 14%);
+    border-radius: 8px;
+    outline: none;
+    background: #0d0d0d;
+    color: #fff;
+    font-family: var(--font-code, Consolas, monospace);
+    font-size: 12px;
+    resize: vertical;
+}
+
+.vc-vctagger-empty {
+    padding: 28px 12px;
+    color: rgb(255 255 255 / 55%);
+    font-size: 14px;
+    text-align: center;
+}
+
+.vc-vctagger-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 6px;
+    border-bottom: 1px solid rgb(255 255 255 / 6%);
+    border-radius: 6px;
+}
+
+.vc-vctagger-row:hover { background: rgb(255 255 255 / 5%); }
+
+.vc-vctagger-avatar {
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    object-fit: cover;
+    cursor: pointer;
+}
+
+.vc-vctagger-avatar-none { background: rgb(255 255 255 / 12%); cursor: default; }
+.vc-vctagger-row-main { flex: 1; min-width: 0; }
+.vc-vctagger-row-line { display: flex; align-items: center; gap: 8px; }
+
+.vc-vctagger-row-name {
+    overflow: hidden;
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-vctagger-row-meta {
+    overflow: hidden;
+    color: rgb(255 255 255 / 55%);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-vctagger-pager {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding-top: 12px;
+    color: rgb(255 255 255 / 75%);
+    font-size: 13px;
+}
+
+/* button on the plugin's settings page (outside our black dialogs) */
+.vc-vctagger-open {
+    padding: 8px 14px;
+    border: none;
+    border-radius: 8px;
+    background: var(--brand-500, #5865f2);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.vc-vctagger-open:hover { filter: brightness(1.1); }
+
+
+.vc-safesend-btn {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.vc-safesend-on { color: #f0b232; }
+
+.vc-safesend-badge {
+    position: absolute;
+    right: -10px;
+    bottom: -6px;
+    padding: 0 4px;
+    border-radius: 6px;
+    background: #f0b232;
+    color: #111214;
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 14px;
+}
+
+.vc-safesend-badge-busy {
+    background: #da373c;
+    color: #fff;
+    animation: vc-safesend-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes vc-safesend-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: .55; }
+}
+
+/* animated message+lock icon */
+.vc-safesend-icon {
+    overflow: visible;
+    transition: transform .18s ease;
+    transform-origin: center;
+    transform: scale(1.18);
+}
+
+.vc-safesend-btn:hover .vc-safesend-icon { transform: scale(1.34); }
+
+.vc-safesend-lock {
+    transform-box: fill-box;
+    transform-origin: center;
+}
+
+.vc-safesend-btn:hover .vc-safesend-lock { animation: vc-safesend-wiggle .55s ease; }
+
+@keyframes vc-safesend-wiggle {
+    0%, 100% { transform: rotate(0) translateY(0); }
+    20% { transform: rotate(-13deg) translateY(-0.5px); }
+    55% { transform: rotate(10deg); }
+    80% { transform: rotate(-4deg); }
+}
+
+/* ---------- popout (same style as VC controls) ---------- */
+.vc-ss-popout {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 320px;
+    padding: 10px;
+    background: #000;
+    border: 1px solid rgb(255 255 255 / 10%);
+    border-radius: 12px;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 55%);
+    color: #fff;
+}
+
+.vc-ss-title {
+    padding: 2px 6px 4px;
+    color: rgb(255 255 255 / 55%);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+}
+
+.vc-ss-timers { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; }
+.vc-ss-timers .vc-ss-tool { flex-direction: column; gap: 4px; padding: 8px 2px; font-size: 12px; justify-content: center; }
+.vc-ss-sep { height: 1px; margin: 4px 2px; background: rgb(255 255 255 / 10%); }
+
+.vc-ss-hint {
+    padding: 4px 6px 2px;
+    color: rgb(255 255 255 / 60%);
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.vc-ss-hint b { color: #fff; }
+
+.vc-ss-tool {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    padding: 8px 10px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: #fff;
+    font-size: 13px;
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background .15s;
+}
+
+.vc-ss-tool svg { flex-shrink: 0; }
+.vc-ss-tool:hover:not(:disabled) { background: rgb(255 255 255 / 10%); }
+.vc-ss-tool:hover:not(:disabled) svg { animation: vc-ss-pop .5s ease; }
+.vc-ss-tool:disabled { opacity: .45; cursor: default; }
+.vc-ss-active, .vc-ss-active:hover:not(:disabled) { background: #f0b232; color: #111214; }
+.vc-ss-danger { color: #ff7b7f; }
+.vc-ss-danger:hover:not(:disabled) { background: rgb(218 55 60 / 25%); }
+
+.vc-ss-popout button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+
+.vc-ss-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    padding: 8px 10px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: #fff;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.vc-ss-row:hover { background: rgb(255 255 255 / 10%); }
+
+.vc-ss-switch {
+    position: relative;
+    flex-shrink: 0;
+    width: 32px;
+    height: 18px;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 22%);
+    transition: background .15s;
+}
+
+.vc-ss-switch::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform .15s;
+}
+
+.vc-ss-switch-on { background: #23a55a; }
+.vc-ss-switch-on::after { transform: translateX(14px); }
+
+.vc-ss-job { display: flex; align-items: center; gap: 8px; padding-left: 10px; }
+.vc-ss-job-text { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; font-size: 13px; }
+.vc-ss-job-text b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vc-ss-job-text span { color: rgb(255 255 255 / 60%); font-size: 12px; }
+.vc-ss-job .vc-ss-tool { width: auto; }
+
+@keyframes vc-ss-pop {
+    0%, 100% { transform: scale(1) rotate(0); }
+    35% { transform: scale(1.25) rotate(-9deg); }
+    65% { transform: scale(1.1) rotate(7deg); }
+}
+
+/* ---------- delete dialog ---------- */
+.vc-ss-modal { display: flex; flex-direction: column; gap: 8px; padding: 8px 0 4px; }
+.vc-ss-field { margin-top: 4px; color: #fff; font-size: 13px; font-weight: 600; }
+.vc-ss-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.vc-ss-chip {
+    padding: 6px 12px;
+    border: 1px solid rgb(255 255 255 / 16%);
+    border-radius: 999px;
+    background: transparent;
+    color: #fff;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.vc-ss-chip:hover { background: rgb(255 255 255 / 10%); }
+.vc-ss-chip-on, .vc-ss-chip-on:hover { border-color: #fff; background: #fff; color: #000; }
+.vc-ss-chip-danger.vc-ss-chip-on, .vc-ss-chip-danger.vc-ss-chip-on:hover { border-color: #da373c; background: #da373c; color: #fff; }
+
+.vc-ss-summary {
+    margin-top: 8px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: rgb(255 255 255 / 8%);
+    color: rgb(255 255 255 / 80%);
+    font-size: 13.5px;
+    line-height: 1.45;
+}
+
+.vc-ss-summary b { color: #fff; }
+.vc-ss-summary-danger { background: rgb(218 55 60 / 22%); }
+
+@media (prefers-reduced-motion: reduce) {
+    .vc-safesend-btn:hover .vc-safesend-lock,
+    .vc-safesend-badge-busy,
+    .vc-ss-tool:hover:not(:disabled) svg { animation: none; }
+}
+
+
+/* ---------- popout (same style as VC controls) ---------- */
+.vc-ct-popout {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 380px;
+    max-height: 82vh;
+    overflow-y: auto;
+    padding: 12px;
+    background: #000;
+    border: 1px solid rgb(255 255 255 / 10%);
+    border-radius: 12px;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 55%);
+    color: #fff;
+    scrollbar-width: thin;
+}
+
+.vc-ct-popout button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+.vc-ct-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.vc-ct-title, .vc-ct-label {
+    color: rgb(255 255 255 / 55%);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+}
+
+.vc-ct-label { margin-top: 4px; }
+
+.vc-ct-link {
+    padding: 0;
+    border: none;
+    background: none;
+    color: rgb(255 255 255 / 55%);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.vc-ct-link:hover { color: #fff; text-decoration: underline; }
+
+.vc-ct-input {
+    min-height: 60px;
+    flex-shrink: 0;
+    resize: vertical;
+    padding: 10px;
+    border: 1px solid rgb(255 255 255 / 12%);
+    border-radius: 8px;
+    outline: none;
+    background: #0d0d0d;
+    color: #fff;
+    font-family: inherit;
+    font-size: 15px;
+}
+
+.vc-ct-input:focus { border-color: rgb(255 255 255 / 45%); }
+
+.vc-ct-row { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.vc-ct-swatch {
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 2px solid transparent;
+    border-radius: 6px;
+    cursor: pointer;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 15%);
+    transition: transform .12s;
+}
+
+.vc-ct-swatch:hover { transform: scale(1.08); }
+.vc-ct-swatch.vc-ct-active { border-color: #fff; transform: scale(1.1); }
+
+.vc-ct-chip {
+    padding: 5px 10px;
+    border: 1px solid rgb(255 255 255 / 15%);
+    border-radius: 999px;
+    background: transparent;
+    color: #fff;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.vc-ct-chip:hover { background: rgb(255 255 255 / 10%); }
+.vc-ct-chip.vc-ct-active { border-color: #fff; background: #fff; color: #000; }
+
+.vc-ct-preview {
+    flex-shrink: 0;
+    max-height: 140px;
+    margin: 0;
+    padding: 10px 12px;
+    overflow-y: auto;
+    border: 1px solid rgb(255 255 255 / 12%);
+    border-radius: 6px;
+    background: #0d0d0d;
+    font-family: var(--font-code, Consolas, monospace);
+    font-size: 14px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    scrollbar-width: thin;
+}
+
+.vc-ct-count { color: rgb(255 255 255 / 55%); font-size: 11px; font-variant-numeric: tabular-nums; }
+.vc-ct-note { color: rgb(255 255 255 / 60%); font-size: 12px; line-height: 1.4; }
+.vc-ct-over { color: #ff7b7f; }
+
+.vc-ct-disclosure {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 2px;
+    padding: 6px 8px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: #fff;
+    font-size: 12.5px;
+    cursor: pointer;
+}
+
+.vc-ct-disclosure:hover { background: rgb(255 255 255 / 10%); }
+.vc-ct-disclosure-hint { color: rgb(255 255 255 / 45%); font-size: 11.5px; }
+
+.vc-ct-imgopts {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+    border: 1px solid rgb(255 255 255 / 10%);
+    border-radius: 8px;
+}
+
+.vc-ct-size {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+}
+
+.vc-ct-size input[type="range"] { flex: 1; }
+.vc-ct-size span { min-width: 42px; text-align: right; color: rgb(255 255 255 / 60%); }
+
+.vc-ct-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    cursor: pointer;
+}
+
+.vc-ct-colorpick {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+}
+
+.vc-ct-colorpick input[type="color"] {
+    width: 28px;
+    height: 22px;
+    padding: 0;
+    border: 1px solid rgb(255 255 255 / 15%);
+    border-radius: 4px;
+    background: none;
+    cursor: pointer;
+}
+
+.vc-ct-sep { height: 1px; flex-shrink: 0; margin: 4px 0; background: rgb(255 255 255 / 10%); }
+.vc-ct-actions { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
+
+.vc-ct-tool {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 8px 6px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: #fff;
+    font-size: 12.5px;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background .15s;
+}
+
+.vc-ct-tool:hover:not(:disabled) { background: rgb(255 255 255 / 10%); }
+.vc-ct-tool:hover:not(:disabled) svg { animation: vc-ct-pop .5s ease; }
+.vc-ct-tool:disabled { opacity: .4; cursor: default; }
+.vc-ct-primary { background: #fff; color: #000; font-weight: 600; }
+.vc-ct-primary:hover:not(:disabled) { background: rgb(255 255 255 / 85%); }
+
+@keyframes vc-ct-pop {
+    0%, 100% { transform: scale(1) rotate(0); }
+    35% { transform: scale(1.25) rotate(-9deg); }
+    65% { transform: scale(1.1) rotate(7deg); }
+}
+
+/* chat-bar palette icon */
+.vc-ct-iconwrap { display: flex; align-items: center; justify-content: center; }
+.vc-ct-icon { transform-origin: center; }
+.vc-ct-iconwrap:hover .vc-ct-icon { animation: vc-ct-spin .6s ease; }
+
+@keyframes vc-ct-spin {
+    0% { transform: rotate(0) scale(1); }
+    50% { transform: rotate(180deg) scale(1.2); }
+    100% { transform: rotate(360deg) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .vc-ct-tool:hover:not(:disabled) svg, .vc-ct-iconwrap:hover .vc-ct-icon { animation: none; }
+}
+
+
+/* ========== Clown Fish: Left-Side Card Badges, Meet: N, (i) Info Popover & About ========== */
+.vc-cf-tile-left {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+    max-width: calc(100% - 46px);
+}
+
+.vc-cf-tile-left .vc-vctagger-tile {
+    position: static;
+    top: auto;
+    left: auto;
+}
+
+.vc-cf-tile-about-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.vc-cf-tile-meet {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: 6px;
+    border: 1px solid rgb(255 255 255 / 16%);
+    background: rgb(10 10 12 / 78%);
+    backdrop-filter: blur(6px);
+    color: #e4e4e7;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 16px;
+    white-space: nowrap;
+    box-shadow: 0 2px 8px rgb(0 0 0 / 40%);
+}
+
+.vc-cf-tile-meet-pos {
+    border-color: rgb(34 197 94 / 38%);
+    color: #86efac;
+}
+
+.vc-cf-tile-info {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 1px solid rgb(255 255 255 / 22%);
+    border-radius: 50%;
+    background: rgb(10 10 12 / 82%);
+    backdrop-filter: blur(6px);
+    color: #f4f4f5;
+    font-family: Georgia, serif;
+    font-size: 11.5px;
+    font-weight: 700;
+    font-style: italic;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgb(0 0 0 / 40%);
+    transition: transform .12s, background .12s, border-color .12s;
+}
+
+.vc-cf-tile-info:hover {
+    transform: scale(1.1);
+    background: #ffffff;
+    color: #0a0a0c;
+}
+
+.vc-cf-tile-info-noted {
+    border-color: #7c6af2;
+    background: rgb(124 106 242 / 90%);
+    color: #ffffff;
+}
+
+/* Inline badges in VC member list, Join Log, Find Member */
+.vc-cf-inline-about {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    vertical-align: middle;
+    flex-shrink: 0;
+}
+
+.vc-cf-meet-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: 5px;
+    border: 1px solid var(--hub-pill-border, rgb(255 255 255 / 14%));
+    background: var(--hub-pill-bg, rgb(255 255 255 / 8%));
+    color: var(--hub-sub, #a1a1aa);
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 15px;
+    white-space: nowrap;
+}
+
+.vc-cf-meet-pos {
+    border-color: rgb(34 197 94 / 30%);
+    background: rgb(34 197 94 / 12%);
+    color: #4ade80;
+}
+
+[data-theme="light"] .vc-cf-meet-pos {
+    color: #15803d;
+}
+
+.vc-cf-info-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    border: 1px solid var(--hub-pill-border, rgb(255 255 255 / 22%));
+    border-radius: 50%;
+    background: var(--hub-pill-bg, rgb(255 255 255 / 8%));
+    color: var(--hub-text, #f4f4f5);
+    font-family: Georgia, serif;
+    font-size: 10px;
+    font-weight: 700;
+    font-style: italic;
+    line-height: 1;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: transform .12s, background .12s;
+}
+
+.vc-cf-info-btn:hover {
+    transform: scale(1.1);
+    background: var(--hub-accent, #7c6af2);
+    border-color: transparent;
+    color: #ffffff;
+}
+
+.vc-cf-info-noted {
+    border-color: rgb(124 106 242 / 55%);
+    background: rgb(124 106 242 / 20%);
+    color: #a78bfa;
+}
+
+[data-theme="light"] .vc-cf-info-noted {
+    color: #5b21b6;
+    background: rgb(124 106 242 / 14%);
+}
+
+/* Global floating tooltip portal for call card (i) hover */
+.vc-cf-tile-popover {
+    position: fixed;
+    z-index: 9999;
+    width: 300px;
+    padding: 10px 12px;
+    border: 1px solid var(--hub-border);
+    border-radius: 12px;
+    background: var(--hub-bg);
+    color: var(--hub-text);
+    box-shadow: var(--hub-shadow);
+    pointer-events: auto;
+}
+
+.vc-cf-about-tip {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 11.5px;
+    line-height: 1.38;
+    text-align: left;
+}
+
+.vc-cf-about-tip-row {
+    display: flex;
+    gap: 6px;
+}
+
+.vc-cf-about-tip-k {
+    flex-shrink: 0;
+    font-weight: 700;
+    color: var(--hub-muted, #a1a1aa);
+}
+
+.vc-cf-about-tip-v {
+    min-width: 0;
+    word-break: break-word;
+    color: var(--hub-text, #f4f4f5);
+}
+
+/* Previous PFP strip */
+.vc-cf-pfp-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+}
+
+.vc-cf-pfp-thumb {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    object-fit: cover;
+    border: 1px solid var(--hub-pill-border, rgb(255 255 255 / 14%));
+    background: var(--hub-pill-bg);
+}
+
+/* About User Modal */
+.vc-cf-about-modal {
+    max-width: 440px;
+}
+
+.vc-cf-about-body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px 16px;
+    overflow-y: auto;
+    max-height: 62vh;
+}
+
+.vc-cf-about-userhead {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.vc-cf-about-ava {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex-shrink: 0;
+    border: 1px solid var(--hub-pill-border);
+}
+
+.vc-cf-about-idcol { flex: 1; min-width: 0; }
+.vc-cf-about-name { font-size: 14.5px; font-weight: 600; color: var(--hub-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vc-cf-about-uname { font-size: 12px; color: var(--hub-sub); }
+
+.vc-cf-about-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.vc-cf-about-flabel {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: var(--hub-muted);
+}
+
+.vc-cf-about-textarea {
+    width: 100%;
+    padding: 9px 11px;
+    border: 1px solid var(--hub-pill-border);
+    border-radius: 10px;
+    background: var(--hub-surface);
+    color: var(--hub-text);
+    font-family: inherit;
+    font-size: 13px;
+    line-height: 1.4;
+    resize: vertical;
+    outline: none;
+}
+
+.vc-cf-about-textarea:focus {
+    border-color: var(--hub-accent);
+}
+
+.vc-cf-about-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--hub-divider);
+    border-radius: 10px;
+    background: var(--hub-surface);
+}
+
+.vc-cf-about-kv {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.vc-cf-about-k {
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: var(--hub-muted);
+}
+
+.vc-cf-about-v {
+    font-size: 12.5px;
+    color: var(--hub-text);
+    word-break: break-word;
+}
+
+.vc-cf-prev-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.vc-cf-prev-chip {
+    padding: 2px 7px;
+    border-radius: 6px;
+    border: 1px solid var(--hub-pill-border);
+    background: var(--hub-pill-bg);
+    color: var(--hub-sub);
+    font-size: 11.5px;
+}
+
+.vc-cf-id-copy {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 5px 9px;
+    border: 1px solid var(--hub-pill-border);
+    border-radius: 8px;
+    background: var(--hub-pill-bg);
+    color: var(--hub-text);
+    font-family: var(--font-code, Consolas, monospace);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.vc-cf-id-copy:hover { background: var(--hub-hover); }
+
+.vc-cf-primary-btn {
+    padding: 6px 14px;
+    border: none;
+    border-radius: 8px;
+    background: var(--hub-primary-bg);
+    color: var(--hub-primary-text);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+/* About Hub Tab */
+.vc-cf-about-hub {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 4px 2px;
+}
+
+.vc-cf-about-hub-top {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+}
+
+.vc-cf-about-search {
+    flex: 1;
+    min-width: 0;
+    padding: 7px 10px;
+    border: 1px solid var(--hub-pill-border);
+    border-radius: 9px;
+    background: var(--hub-surface);
+    color: var(--hub-text);
+    font-family: inherit;
+    font-size: 12.5px;
+    outline: none;
+}
+
+.vc-cf-about-search:focus { border-color: var(--hub-accent); }
+
+.vc-cf-about-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.vc-cf-about-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.vc-cf-about-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 8px;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background .12s;
+}
+
+.vc-cf-about-row:hover { background: var(--hub-hover); }
+
+.vc-cf-prev-tag {
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--hub-warn-bg);
+    color: var(--hub-warn-text);
+    font-size: 10px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+/* Embedded SafeSend & TextColor inside Clownfish Hub Light/Dark Mode */
+.vc-hub-subview .vc-ss-embedded,
+.vc-hub-subview .vc-ct-embedded {
+    width: auto;
+    max-width: none;
+    max-height: none;
+    padding: 4px 2px;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    background: transparent;
+    color: var(--hub-text);
+}
+
+.vc-hub-subview .vc-ss-title,
+.vc-hub-subview .vc-ct-title,
+.vc-hub-subview .vc-ct-label,
+.vc-hub-subview .vc-ss-hint,
+.vc-hub-subview .vc-ct-note,
+.vc-hub-subview .vc-ct-disclosure-hint {
+    color: var(--hub-sub);
+}
+
+.vc-hub-subview .vc-ss-hint b { color: var(--hub-text); }
+.vc-hub-subview .vc-ss-sep,
+.vc-hub-subview .vc-ct-sep { background: var(--hub-divider); }
+.vc-hub-subview .vc-ss-tool,
+.vc-hub-subview .vc-ss-row,
+.vc-hub-subview .vc-ct-tool,
+.vc-hub-subview .vc-ct-disclosure,
+.vc-hub-subview .vc-ct-chip {
+    color: var(--hub-text);
+    border-color: var(--hub-pill-border);
+}
+
+.vc-hub-subview .vc-ss-tool:hover:not(:disabled),
+.vc-hub-subview .vc-ss-row:hover,
+.vc-hub-subview .vc-ct-tool:hover:not(:disabled),
+.vc-hub-subview .vc-ct-disclosure:hover,
+.vc-hub-subview .vc-ct-chip:hover {
+    background: var(--hub-hover);
+}
+
+.vc-hub-subview .vc-ct-input,
+.vc-hub-subview .vc-ct-preview {
+    background: var(--hub-surface);
+    border-color: var(--hub-pill-border);
+    color: var(--hub-text);
+}
+
+.vc-hub-subview .vc-ct-chip.vc-ct-active,
+.vc-hub-subview .vc-ct-primary {
+    background: var(--hub-primary-bg);
+    color: var(--hub-primary-text);
+    border-color: transparent;
 }

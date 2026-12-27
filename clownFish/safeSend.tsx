@@ -4,53 +4,26 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import "./style.css";
-
 import { ChatBarButton, ChatBarButtonFactory } from "@api/ChatButtons";
 import * as DataStore from "@api/DataStore";
-import { definePluginSettings } from "@api/Settings";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { sendMessage } from "@utils/discord";
-import { Logger } from "@utils/Logger";
-import definePlugin, { IconProps, OptionType } from "@utils/types";
+import { IconProps } from "@utils/types";
 import type { RenderModalProps } from "@vencord/discord-types";
 import {
-    ChannelStore, FluxDispatcher, MessageActions, openModal, PermissionsBits, PermissionStore, Popout, RestAPI,
-    useEffect, UserStore, useRef, useState
+    ChannelStore, MessageActions, openModal, PermissionsBits, PermissionStore,
+    Popout, RestAPI, SelectedChannelStore, useEffect, UserStore, useRef, useState
 } from "@webpack/common";
 
+import { logger, SAFESEND_TIMERS, settings } from "./settings";
 import { confirmDialog, Modal, toast } from "./ui";
 
-const logger = new Logger("SafeSend");
+const timerLabel = (s: number) => (s === 0 ? "Off" : s < 60 ? `${s}s` : s < 3600 ? `${s / 60}m` : `${s / 3600}h`);
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
-const TIMERS: { value: number; label: string; }[] = [
-    { value: 0, label: "Off" },
-    { value: 10, label: "10 seconds" },
-    { value: 60, label: "1 minute" },
-    { value: 300, label: "5 minutes" },
-    { value: 3600, label: "1 hour" },
-    { value: 86_400, label: "24 hours" }
-];
-
-const settings = definePluginSettings({
-    timer: {
-        type: OptionType.SELECT,
-        description: "Self-destruct: delete your messages this long after you send them",
-        options: TIMERS.map(t => ({ label: t.label, value: t.value, default: t.value === 0 }))
-    },
-    warnOnEdit: {
-        type: OptionType.BOOLEAN,
-        description: "Warn before editing a message (edits are kept by message loggers) and offer delete + resend instead",
-        default: true
-    }
-});
-
-const timerLabel = (s: number) => (s === 0 ? "Off" : s < 60 ? `${s}s` : s < 3600 ? `${s / 60}m` : `${s / 3600}h`);
-
-// tiny subscribe/notify so the popout and the chat-bar button follow background work live
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach(f => f());
+
 function useLive() {
     const [, force] = useState(0);
     useEffect(() => {
@@ -62,13 +35,14 @@ function useLive() {
 
 // ---------- self-destruct ----------
 
-// Saved to disk: a message sent with a timer is still deleted if Discord was closed or reloaded before the timer ran out
 interface Pending { channelId: string; at: number; }
 const PENDING_KEY = "SafeSend_pending";
 let pending: Record<string, Pending> = {};
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
 const savePending = () => DataStore.set(PENDING_KEY, pending).catch(e => logger.error("couldn't save pending deletes", e));
+
+export const getSafeSendPendingCount = () => Object.keys(pending).length;
 
 function schedule(messageId: string, delay: number) {
     if (timers.has(messageId)) return;
@@ -87,8 +61,8 @@ function schedule(messageId: string, delay: number) {
     }, Math.max(0, delay)));
 }
 
-function onMessageCreate({ message, optimistic }: { message: any; optimistic?: boolean; }) {
-    const seconds = settings.store.timer;
+export function onSafeSendMessageCreate({ message, optimistic }: { message: any; optimistic?: boolean; }) {
+    const seconds = settings.store.safeSendTimer;
     if (!seconds || optimistic || !message?.id || pending[message.id]) return;
     if (message.author?.id !== UserStore.getCurrentUser()?.id) return;
 
@@ -98,9 +72,16 @@ function onMessageCreate({ message, optimistic }: { message: any; optimistic?: b
     emit();
 }
 
-async function resumePending() {
+export async function resumeSafeSend() {
+    try {
+        const legacy = (Vencord.Settings.plugins as any)?.SafeSend;
+        if (legacy && settings.store.safeSendTimer === 0 && typeof legacy.timer === "number" && legacy.timer > 0) {
+            settings.store.safeSendTimer = legacy.timer;
+            if (typeof legacy.warnOnEdit === "boolean") settings.store.warnOnEdit = legacy.warnOnEdit;
+        }
+    } catch { /* ignore */ }
+
     pending = (await DataStore.get<Record<string, Pending>>(PENDING_KEY)) ?? {};
-    // overdue ones (Discord was closed) go first, spaced out to stay under the delete rate limit
     let overdue = 0;
     for (const [id, p] of Object.entries(pending)) {
         const wait = p.at - Date.now();
@@ -108,6 +89,12 @@ async function resumePending() {
     }
     if (overdue) toast(`SafeSend: deleting ${overdue} message${overdue === 1 ? "" : "s"} whose timer ran out while Discord was closed`, "message");
     emit();
+}
+
+export function stopSafeSend() {
+    timers.forEach(t => clearTimeout(t));
+    timers.clear();
+    if (job) job.stopping = true;
 }
 
 // ---------- delete messages in a channel ----------
@@ -131,7 +118,6 @@ const channelLabel = (channelId: string) => {
     return ch?.name ? `#${ch.name}` : "this DM";
 };
 
-// Discord search finds only YOUR messages directly, so we don't have to scroll the whole history
 async function searchMine(channelId: string, me: string, cutoff: number) {
     const guildId = ChannelStore.getChannel(channelId)?.guild_id;
     const url = guildId ? `/guilds/${guildId}/messages/search` : `/channels/${channelId}/messages/search`;
@@ -139,15 +125,14 @@ async function searchMine(channelId: string, me: string, cutoff: number) {
     for (let tries = 0; tries < 5; tries++) {
         const res: any = await RestAPI.get({ url, query } as any);
         if (res.status !== 202) return (res.body?.messages ?? []).map((g: any[]) => g[0]) as any[];
-        await sleep((res.body?.retry_after ?? 2) * 1000); // still indexing
+        await sleep((res.body?.retry_after ?? 2) * 1000);
     }
     throw new Error("search index not ready");
 }
 
-const HISTORY_PAGES = 50; // read the newest 5000 messages directly; search covers anything older
-const HISTORY_PAGES_EVERYONE = 300; // "everyone" mode has no search shortcut, so read further back
+const HISTORY_PAGES = 50;
+const HISTORY_PAGES_EVERYONE = 300;
 
-// Discord only lets you delete other people's messages with Manage Messages in that channel
 function canDeleteOthers(channelId: string) {
     const ch = ChannelStore.getChannel(channelId);
     return !!ch?.guild_id && PermissionStore.can(PermissionsBits.MANAGE_MESSAGES, ch);
@@ -165,7 +150,7 @@ async function runDelete(channelId: string, everyone: boolean, rangeMs: number) 
 
     const del = async (id: string) => {
         if (tried.has(id) || j.stopping) return;
-        tried.add(id); // never retry one that failed (e.g. system messages)
+        tried.add(id);
         try {
             await MessageActions.deleteMessage(channelId, id);
             j.done++;
@@ -173,12 +158,10 @@ async function runDelete(channelId: string, everyone: boolean, rangeMs: number) 
         } catch (e) {
             logger.warn("couldn't delete", id, e);
         }
-        await sleep(1100); // stay under Discord's delete rate limit
+        await sleep(1100);
     };
 
     try {
-        // 1) walk the channel history directly: always includes brand-new messages and VC chats,
-        //    which Discord search hasn't indexed (or doesn't index at all)
         let before: string | undefined;
         let finished = false;
         for (let page = 0; page < (everyone ? HISTORY_PAGES_EVERYONE : HISTORY_PAGES) && !j.stopping && !finished; page++) {
@@ -192,7 +175,6 @@ async function runDelete(channelId: string, everyone: boolean, rangeMs: number) 
             if (body.length < 100) finished = true;
         }
 
-        // 2) older than that: use search (finds only yours, no need to read everything)
         if (!finished && !everyone) {
             try {
                 while (!j.stopping) {
@@ -200,7 +182,7 @@ async function runDelete(channelId: string, everyone: boolean, rangeMs: number) 
                     const batch = messages.filter(m => m.author?.id === me && m.channel_id === channelId && !tried.has(m.id));
                     if (!batch.length) break;
                     for (const m of batch) await del(m.id);
-                    await sleep(1500); // let search catch up before the next page
+                    await sleep(1500);
                 }
             } catch (e) {
                 logger.warn("search unavailable for this channel, older messages skipped", e);
@@ -266,8 +248,7 @@ function DeleteModal({ modalProps, channelId }: { modalProps: RenderModalProps; 
 
 // ---------- edit warning ----------
 
-// resolves true = cancel the edit
-function confirmEdit(channelId: string, messageId: string, content: string): Promise<boolean> {
+export function confirmSafeSendEdit(channelId: string, messageId: string, content: string): Promise<boolean> {
     return new Promise(resolve => {
         confirmDialog({
             title: "Edits are logged",
@@ -284,10 +265,9 @@ function confirmEdit(channelId: string, messageId: string, content: string): Pro
     });
 }
 
-// ---------- chat bar button ----------
+// ---------- UI ----------
 
-// speech bubble with a padlock inside
-function LockIcon({ height = 24, width = 24, className }: IconProps) {
+export function LockIcon({ height = 24, width = 24, className }: IconProps) {
     return (
         <svg width={width} height={height} viewBox="0 0 24 24" fill="none"
             stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"
@@ -317,22 +297,23 @@ function SsIcon({ name }: { name: string; }) {
     );
 }
 
-function SafeSendPanel({ channelId, close }: { channelId: string; close: () => void; }) {
-    const { timer, warnOnEdit } = settings.use(["timer", "warnOnEdit"]);
+export function SafeSendPanel({ channelId, close, embedded }: { channelId?: string | null; close: () => void; embedded?: boolean; }) {
+    const { safeSendTimer: timer, warnOnEdit } = settings.use(["safeSendTimer", "warnOnEdit"]);
     useLive();
+    const activeChannelId = channelId ?? SelectedChannelStore.getChannelId();
     const waiting = Object.keys(pending).length;
 
     return (
-        <div className="vc-ss-popout" role="dialog" aria-label="SafeSend">
+        <div className={embedded ? "vc-ss-popout vc-ss-embedded" : "vc-ss-popout"} role="dialog" aria-label="SafeSend">
             <div className="vc-ss-title">Self-destruct my messages</div>
             <div className="vc-ss-timers" role="group" aria-label="Self-destruct timer">
-                {TIMERS.map(t => (
+                {SAFESEND_TIMERS.map(t => (
                     <button
                         key={t.value}
                         className={"vc-ss-tool" + (timer === t.value ? " vc-ss-active" : "")}
                         aria-pressed={timer === t.value}
                         title={t.label}
-                        onClick={() => { settings.store.timer = t.value; }}
+                        onClick={() => { settings.store.safeSendTimer = t.value; }}
                     >
                         <SsIcon name={t.value ? "timer" : "off"} />
                         <span>{timerLabel(t.value)}</span>
@@ -341,7 +322,7 @@ function SafeSendPanel({ channelId, close }: { channelId: string; close: () => v
             </div>
             <div className="vc-ss-hint">
                 {timer
-                    ? <>Everything you send, in any chat, deletes itself after <b>{TIMERS.find(t => t.value === timer)?.label}</b>.</>
+                    ? <>Everything you send, in any chat, deletes itself after <b>{SAFESEND_TIMERS.find(t => t.value === timer)?.label}</b>.</>
                     : "Off: your messages stay until you delete them."}
                 {waiting > 0 && <> <b>{waiting}</b> message{waiting === 1 ? "" : "s"} waiting to be deleted.</>}
             </div>
@@ -366,7 +347,15 @@ function SafeSendPanel({ channelId, close }: { channelId: string; close: () => v
                     </div>
                 )
                 : (
-                    <button className="vc-ss-tool vc-ss-danger" onClick={() => { close(); openModal(p => <ErrorBoundary><DeleteModal modalProps={p} channelId={channelId} /></ErrorBoundary>); }}>
+                    <button
+                        className="vc-ss-tool vc-ss-danger"
+                        disabled={!activeChannelId}
+                        onClick={() => {
+                            if (!activeChannelId) return;
+                            close();
+                            openModal(p => <ErrorBoundary><DeleteModal modalProps={p} channelId={activeChannelId} /></ErrorBoundary>);
+                        }}
+                    >
                         <SsIcon name="trash" /><span>Delete messages in this chat…</span>
                     </button>
                 )}
@@ -374,8 +363,8 @@ function SafeSendPanel({ channelId, close }: { channelId: string; close: () => v
     );
 }
 
-const SafeSendButton: ChatBarButtonFactory = ({ channel }) => {
-    const { timer } = settings.use(["timer"]);
+export const SafeSendButton: ChatBarButtonFactory = ({ channel }) => {
+    const { safeSendTimer: timer } = settings.use(["safeSendTimer"]);
     useLive();
     const buttonRef = useRef(null);
     const [show, setShow] = useState(false);
@@ -383,7 +372,8 @@ const SafeSendButton: ChatBarButtonFactory = ({ channel }) => {
 
     const tooltip = job
         ? `SafeSend: deleting in ${job.where} (${job.done} so far)`
-        : timer ? `SafeSend: self-destruct after ${TIMERS.find(t => t.value === timer)?.label}` : "SafeSend";
+        : timer ? `SafeSend: self-destruct after ${SAFESEND_TIMERS.find(t => t.value === timer)?.label}` : "SafeSend";
+
     return (
         <Popout
             position="top"
@@ -408,33 +398,3 @@ const SafeSendButton: ChatBarButtonFactory = ({ channel }) => {
         </Popout>
     );
 };
-
-export default definePlugin({
-    name: "SafeSend",
-    description: "Protect your own messages: self-destruct timer, warn before edits, delete your messages in a channel",
-    authors: [{ name: "you", id: 0n }],
-    settings,
-
-    chatBarButton: {
-        icon: LockIcon,
-        render: SafeSendButton
-    },
-
-    async onBeforeMessageEdit(channelId: string, messageId: string, msg: { content: string; }) {
-        if (!settings.store.warnOnEdit || !msg.content?.trim()) return;
-        if (await confirmEdit(channelId, messageId, msg.content)) return { cancel: true };
-    },
-
-    start() {
-        FluxDispatcher.subscribe("MESSAGE_CREATE", onMessageCreate);
-        resumePending().catch(e => logger.error("couldn't resume pending deletes", e));
-    },
-
-    stop() {
-        FluxDispatcher.unsubscribe("MESSAGE_CREATE", onMessageCreate);
-        // timers stop, but the list stays on disk and is picked up again on the next start
-        timers.forEach(t => clearTimeout(t));
-        timers.clear();
-        if (job) job.stopping = true;
-    }
-});
